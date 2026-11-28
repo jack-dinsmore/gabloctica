@@ -7,10 +7,10 @@ struct LightUniform {
     pos: vec4<f32>,
 };
 struct PostUniform {
-    planet_model_inv: mat4x4<f32>,
     viewport: vec4<f32>,
-    fog: vec4<f32>,
-    emission: vec4<f32>,
+    planet_model_inv: array<mat4x4<f32>, 8>,
+    fog: array<vec4<f32>, 8>,
+    emission: array<vec4<f32>, 8>,
 };
 
 // ==========================
@@ -55,7 +55,7 @@ fn get_containing_normal(pos: vec3<f32>) -> vec3<f32> {
     return normal;
 }
 
-fn get_optical_depth(start_cube: vec3<f32>, stop_cube: vec3<f32>) -> f32 {
+fn get_optical_depth(fog: vec4<f32>, start_cube: vec3<f32>, stop_cube: vec3<f32>) -> f32 {
     let look = stop_cube - start_cube;
     let look_length = length(look);
     let alphas = array<f32, 6>(
@@ -81,8 +81,8 @@ fn get_optical_depth(start_cube: vec3<f32>, stop_cube: vec3<f32>) -> f32 {
         let adot = dot(start_cube, normal) - 1.;
         let secant = look_length / ldot;
 
-        depth += exp(-(ldot * start_alpha + adot) / post.fog.w) * secant;
-        depth -= exp(-(ldot * stop_alpha + adot) / post.fog.w) * secant;
+        depth += exp(-(ldot * start_alpha + adot) / fog.w) * secant;
+        depth -= exp(-(ldot * stop_alpha + adot) / fog.w) * secant;
         if stop_alpha >= 1. {break;}
         start_alpha = stop_alpha;
     }
@@ -90,7 +90,7 @@ fn get_optical_depth(start_cube: vec3<f32>, stop_cube: vec3<f32>) -> f32 {
     return depth;
 }
 
-fn get_sky_color_bright(start_cube: vec3<f32>, end_cube: vec3<f32>, sun_cube: vec3<f32>) -> vec3<f32> {
+fn get_sky_color_bright(fog: vec4<f32>, start_cube: vec3<f32>, end_cube: vec3<f32>, sun_cube: vec3<f32>) -> vec3<f32> {
     let look = end_cube - start_cube;
     let look_length = length(look);
     let alphas = array<f32, 6>(
@@ -119,8 +119,8 @@ fn get_sky_color_bright(start_cube: vec3<f32>, end_cube: vec3<f32>, sun_cube: ve
             let secant_l = look_length / ldot;
             let secant_s = 1. / sdot;
 
-            let a = exp(-(adot + ldot*stop_alpha) / post.fog.w) * secant_s * post.fog.xyz;
-            let b = exp(-(adot + ldot*start_alpha) / post.fog.w) * secant_s * post.fog.xyz;
+            let a = exp(-(adot + ldot*stop_alpha) / fog.w) * secant_s * fog.xyz;
+            let b = exp(-(adot + ldot*start_alpha) / fog.w) * secant_s * fog.xyz;
             depth += (exp(-a) - exp(-b)) * secant_l / secant_s;
         }
 
@@ -131,10 +131,11 @@ fn get_sky_color_bright(start_cube: vec3<f32>, end_cube: vec3<f32>, sun_cube: ve
     return 0.079577 * depth;
 }
 
-fn get_sky_color(start_space: vec3<f32>, end_space: vec3<f32>, sun_cube: vec3<f32>) -> vec3<f32> {
+fn get_sky_color(fog: vec4<f32>, planet_model_inv: mat4x4<f32>, start_space: vec3<f32>, end_space: vec3<f32>, sun_cube: vec3<f32>) -> vec3<f32> {
     return get_sky_color_bright(
-        (post.planet_model_inv * vec4(start_space, 1.)).xyz,
-        (post.planet_model_inv * vec4(end_space, 1.)).xyz,
+        fog, 
+        (planet_model_inv * vec4(start_space, 1.)).xyz,
+        (planet_model_inv * vec4(end_space, 1.)).xyz,
         sun_cube
     );
 }
@@ -155,20 +156,26 @@ fn fs_main(@builtin(position) pos : vec4<f32>) -> @location(0) vec4<f32> {
     color /= f32(count);
     depth /= f32(count);
 
-    if post.fog.w > 0. {
+    for (var i = 0; i < 8; i++) {
+        if post.fog[i].w <= 0. { break; }
+        
+        let fog = post.fog[i];
+        let planet_model_inv = post.planet_model_inv[i];
+        let emission = post.emission[i];
+
         var end_space = camera.view_proj_inv * vec4(2. * uv.x - 1., 1. - 2*uv.y, depth, 1.);
         end_space /= end_space.w;
         let start_space =  vec4(0., 0., 0., 1.);
 
-        let end_cube = post.planet_model_inv * end_space;
-        let start_cube = post.planet_model_inv * start_space;
-        let sun_cube = normalize((post.planet_model_inv * lights.pos).xyz);
+        let end_cube = planet_model_inv * end_space;
+        let start_cube = planet_model_inv * start_space;
+        let sun_cube = normalize((planet_model_inv * lights.pos).xyz);
 
-        let optical_depth = get_optical_depth(start_cube.xyz, end_cube.xyz);
-        let sky_color = get_sky_color(start_space.xyz, end_space.xyz, sun_cube);
+        let optical_depth = get_optical_depth(fog, start_cube.xyz, end_cube.xyz);
+        let sky_color = get_sky_color(fog, planet_model_inv, start_space.xyz, end_space.xyz, sun_cube);
 
-        color += post.emission.xyz * optical_depth;
-        color *= exp(-optical_depth * post.fog.xyz);
+        color += emission.xyz * optical_depth;
+        color *= exp(-optical_depth * fog.xyz);
         color += sky_color;
     }
 

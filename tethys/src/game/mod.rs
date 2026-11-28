@@ -98,7 +98,7 @@ impl Game {
 
         let planets = vec![
             Planet::star(&graphics, &mut physics, &galaxy.stars[0]),
-            // Planet::new(&graphics, &mut physics),
+            Planet::new(&graphics, &mut physics),
         ];
 
         let ships = vec![
@@ -371,7 +371,7 @@ impl Game {
         });
 
         let my_planet = if closest_planets.is_empty() {None} else {Some(closest_planets[0])};
-        self.post_processor.update_buffer(&self.graphics, &self.camera, my_planet);
+        self.post_processor.update_buffer(&self.graphics, &self.camera, &closest_planets);
 
         // Update camera
         const SPEED: f64 = 0.2;
