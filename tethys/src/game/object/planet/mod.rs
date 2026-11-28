@@ -32,6 +32,7 @@ struct LoadedPlanet {
     scale_height: f32,
     seed: u64,
     extinction: Vector3<f32>,
+    emissivity: Vector3<f32>,
     selector: BlockSelector,
 }
 
@@ -170,12 +171,13 @@ impl LoadedPlanet {
         // TODO implement unloading chunk with changes saved
     }
     
-    fn get_post_params(&self, camera: &Camera, rb: &RigidBody) -> ([[f32; 4]; 4], [f32; 4]) {
+    fn get_post_params(&self, camera: &Camera, rb: &RigidBody) -> ([[f32; 4]; 4], [f32; 4], [f32; 4]) {
         let stretch = 1. / self.halfwidth;
         let planet_model_inv = Matrix4::from_scale(stretch as f64) * Matrix4::from(rb.ori.invert()) * Matrix4::from_translation(camera.pos - rb.pos);
         let planet_model_inv = planet_model_inv.cast().unwrap().into();
         let fog = [self.extinction.x, self.extinction.y, self.extinction.z, self.scale_height * stretch];
-        (planet_model_inv, fog)
+        let emission = [self.emissivity.x, self.emissivity.y, self.emissivity.z, 0.];
+        (planet_model_inv, fog, emission)
     }
 }
 
@@ -185,7 +187,7 @@ impl Planet {
         let width = 8;
         let real_width = width as f32 * CHUNK_SIZE as f32;
         let mass = real_width.powi(3);
-        let pos = Vector3::new(1200., 0., 0.);
+        let pos = Vector3::new(-1200., 0., 0.);
 
         let moi = mass as f64 * real_width.powi(2) as f64 / 6.;
         let rb_init = RigidBodyInit {
@@ -253,7 +255,7 @@ impl Planet {
     pub fn update(&mut self, graphics: &Graphics, properties: &mut BlockProperties, character_pos: Vector3<f64>, delta_t: f64) {
         self.object.update(delta_t);
         self.set_rigid_body();
-        
+
         // Load/unload the entire planet
         let dist = (character_pos - self.object.body.pos).magnitude();
         if self.loaded.is_none() && dist < 2. * RENDER_DISTANCE as f64 * CHUNK_SIZE as f64 {
@@ -325,7 +327,7 @@ impl Planet {
             let body_width = 1; // By convention, the star cube has width 1
             let true_width = self.width as f32 * CHUNK_SIZE as f32;
             let selector = BlockSelector::blank();
-            let (scale_height, extinction, eta) = self.concentration.get_gas_transmission(self.sun_lum);
+            let (scale_height, extinction, emissivity, eta) = self.concentration.get_gas_transmission(self.sun_lum);
             
             self.loaded = Some(LoadedPlanet {
                 alt_interp: SphericalInterpolator::new(|pos| {0.}, body_width),
@@ -335,6 +337,7 @@ impl Planet {
                 rng: StdRng::seed_from_u64(self.seed),
                 scale_height,
                 extinction,
+                emissivity,
                 halfwidth: body_width as f32 * CHUNK_SIZE as f32 / 2.,
                 last_load: std::time::Instant::now() - std::time::Duration::from_millis(2*LOAD_TIME as u64),
                 selector,
@@ -385,10 +388,9 @@ impl Planet {
 
         // Get atmospheric properties
         let equilib_t = (self.sun_lum / (16. * std::f32::consts::PI * self.to_sun.magnitude2() * STEFAN_BOLTZMANN as f32)).powf(0.25);
-        dbg!(equilib_t);
         let radius = (self.width * CHUNK_SIZE) as f32 / 2.;
         let g_accel = NEWTON_G as f32 * self.mass / radius.powi(2);
-        let (scale_height, extinction, eta) = self.concentration.get_gas_transmission(equilib_t);
+        let (scale_height, extinction, emissivity, eta) = self.concentration.get_gas_transmission(equilib_t);
 
         let states = self.concentration.get_states(equilib_t);
         let mut liquid_chemical = None;
@@ -526,6 +528,7 @@ impl Planet {
             rng,
             scale_height,
             extinction,
+            emissivity,
             halfwidth: self.width as f32 * CHUNK_SIZE as f32 / 2.,
             last_load: std::time::Instant::now() - std::time::Duration::from_millis(2*LOAD_TIME as u64),
             selector,
@@ -541,7 +544,7 @@ impl Planet {
     }
 
     /// Return the fog parameters. Order of return statement: planet_model_inv, fog.
-    pub fn get_post_params(&self, camera: &Camera) -> Option<([[f32; 4]; 4], [f32; 4])> {
+    pub fn get_post_params(&self, camera: &Camera) -> Option<([[f32; 4]; 4], [f32; 4], [f32; 4])> {
         match &self.loaded {
             Some(l) => Some(l.get_post_params(camera, &self.object.body)),
             None => None

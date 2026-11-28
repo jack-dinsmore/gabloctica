@@ -98,7 +98,7 @@ impl Game {
 
         let planets = vec![
             Planet::star(&graphics, &mut physics, &galaxy.stars[0]),
-            Planet::new(&graphics, &mut physics),
+            // Planet::new(&graphics, &mut physics),
         ];
 
         let ships = vec![
@@ -107,7 +107,7 @@ impl Game {
         ];
         let entities = vec![
             // Entity::new(&mut physics, RigidBodyInit {pos: Vector3::new(-200., 0., 80.), vel: Vector3::new(0., 0., 0.), ..Default::default()}),
-            Entity::new(&mut physics, RigidBodyInit {pos: Vector3::new(1200., 0., 200.), vel: Vector3::new(0., 0., 0.), ..Default::default()}),
+            Entity::new(&mut physics, RigidBodyInit {pos: Vector3::new(-1200., 0., 200.), vel: Vector3::new(0., 0., 0.), ..Default::default()}),
         ];
 
         // Set cursor to center of screen
@@ -360,8 +360,17 @@ impl Game {
 
     pub fn update(&mut self, delta_t: f64) {
         self.handle_keydowns(delta_t);
-        
-        let my_planet = self.get_my_planet_index().map(|i| &self.planets[i]);
+
+        // Find the closest planets
+        let mut closest_planets = self.planets.iter().collect::<Vec<_>>();
+        let camera_pos = self.camera.pos.cast().unwrap();
+        closest_planets.sort_by(|a, b| {
+            let dist_a = (a.object.body.pos - camera_pos).magnitude();
+            let dist_b = (b.object.body.pos - camera_pos).magnitude();
+            dist_a.total_cmp(&dist_b)
+        });
+
+        let my_planet = if closest_planets.is_empty() {None} else {Some(closest_planets[0])};
         self.post_processor.update_buffer(&self.graphics, &self.camera, my_planet);
 
         // Update camera
@@ -497,30 +506,30 @@ impl Game {
 }
 
 struct FpsCounter {
-    data: [f64; 64],
+    data: [f64; 32],
     cursor: usize,
 }
 impl FpsCounter {
     fn new() -> Self {
         Self {
-            data: [-1.; 64],
+            data: [-1.; 32],
             cursor: 0,
         }
     }
 
     fn update(&mut self, delta_t: f64) {
         self.data[self.cursor] = delta_t;
-        self.cursor = (self.cursor + 1) % 64;
+        self.cursor = (self.cursor + 1) % 32;
     }
 
     fn get(&self) -> i32 {
-        let mut value = 0.;
-        let mut total = 0;
+        let mut time = 0.;
+        let mut frames = 0;
         for item in &self.data {
             if *item == -1. {continue;}
-            total += 1;
-            value += item;
+            frames += 1;
+            time += item;
         }
-        (total as f64 / value).round() as i32
+        (frames as f64 / time).round() as i32
     }
 }

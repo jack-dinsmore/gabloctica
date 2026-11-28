@@ -9,8 +9,9 @@ pub struct Chemical {
     pub triple: (f32, f32), // Temperature, pressure
     pub molecular_mass: f32,
     pub liquid_density: f32,
-    pub opacity: Vector3<f32>,
-    pub specific_heat: f32, // Extinction per pascal (1 / m / Pa) in r, g, b
+    pub opacity: Vector3<f32>, // Opacity per pascal
+    pub emissivity: Vector3<f32>, // Emission per pascal
+    pub specific_heat: f32, // Extinction per pascal
 }
 
 impl Chemical {
@@ -22,6 +23,7 @@ impl Chemical {
             liquid_density: 1.,
             specific_heat: 0.004,
             opacity: Vector3::new(0.3, 0.5, 1.) * 3.,
+            emissivity: Vector3::new(0., 0., 0.),
         }
     }
     pub fn air() -> Self {
@@ -32,6 +34,7 @@ impl Chemical {
             liquid_density: 1.,
             specific_heat: 0.,
             opacity: Vector3::new(0., 0., 0.),
+            emissivity: Vector3::new(0., 0., 0.),
         }
     }
     pub fn star_matter() -> Self {
@@ -41,7 +44,8 @@ impl Chemical {
             molecular_mass: 1.,
             liquid_density: 1.,
             specific_heat: 0.,
-            opacity: Vector3::new(1., 1., 1.),
+            opacity: Vector3::new(0., 0., 0.),
+            emissivity: Vector3::new(1., 1., 1.),
         }
     }
 
@@ -115,18 +119,20 @@ impl Concentration {
         output
     }
 
-    /// Returns the scale height, extincton, and eta parameter
-    pub fn get_gas_transmission(&self, temperature: f32) -> (f32, Vector3<f32>, f32) {
+    /// Returns the scale height, extincton, emission, and eta parameter
+    pub fn get_gas_transmission(&self, temperature: f32) -> (f32, Vector3<f32>, Vector3<f32>, f32) {
         let mut total_pressure = 0.;
         let mut mean_mm = 0.;
         let mut specific_heat = 0.;
         let mut extinction = Vector3::new(0., 0., 0.);
+        let mut emissivity = Vector3::new(0., 0., 0.);
         let states = self.get_states(temperature);
         for (state, chemical) in states.iter().zip(&self.chemicals) {
             let pressure = state.pressure();
             total_pressure += pressure;
             mean_mm += pressure * chemical.molecular_mass;
             extinction += pressure * chemical.opacity;
+            emissivity += pressure * chemical.emissivity;
             specific_heat += pressure * chemical.specific_heat;
         }
         mean_mm /= total_pressure;
@@ -134,8 +140,9 @@ impl Concentration {
         
         let scale_height = BOLTZMANN * temperature / (PROTON_MASS * mean_mm * self.g_accel);
         extinction *= scale_height;
+        emissivity *= scale_height;
         let eta = (total_pressure * specific_heat / (STEFAN_BOLTZMANN as f32 * temperature.powi(3) * (self.g_accel*scale_height).sqrt())).tanh();
 
-        (scale_height, extinction, eta)
+        (scale_height, extinction, emissivity, eta)
     }
 }

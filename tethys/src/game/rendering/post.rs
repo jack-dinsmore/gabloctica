@@ -8,6 +8,7 @@ struct PostUniform {
     planet_model_inv: [[f32; 4]; 4],
     viewport: [f32; 4],
     fog: [f32; 4],
+    emission: [f32; 4],
 }
 impl Uniform for PostUniform {
     const TYPE: ResourceType = ResourceType::Post;
@@ -37,6 +38,7 @@ impl PostProcessor {
             viewport: [width as f32, height as f32, NEAR_DISTANCE, RENDER_DISTANCE],
             fog: [0.6, 0.09, 0., 1.],
             planet_model_inv: [[0., 0., 0., 0.],[0., 0., 0., 0.],[0., 0., 0., 0.],[0., 0., 0., 0.]],
+            emission: [0., 0., 0., 0.],
         };
         let buffer = UniformBuffer::new(graphics);
 
@@ -53,9 +55,10 @@ impl PostProcessor {
     pub fn update_buffer(&mut self, graphics: &Graphics, camera: &Camera, my_planet: Option<&Planet>) {
         match my_planet {
             Some(p) => match p.get_post_params(camera) {
-                Some((planet_model_inv, fog)) => {
+                Some((planet_model_inv, fog, emission)) => {
                     self.uniform.planet_model_inv = planet_model_inv;
                     self.uniform.fog = fog;
+                    self.uniform.emission = emission;
                 }
                 None => self.uniform.fog[3] = 0.
             },

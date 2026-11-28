@@ -10,6 +10,7 @@ struct PostUniform {
     planet_model_inv: mat4x4<f32>,
     viewport: vec4<f32>,
     fog: vec4<f32>,
+    emission: vec4<f32>,
 };
 
 // ==========================
@@ -54,7 +55,7 @@ fn get_containing_normal(pos: vec3<f32>) -> vec3<f32> {
     return normal;
 }
 
-fn get_optical_depth(start_cube: vec3<f32>, stop_cube: vec3<f32>) -> vec3<f32> {
+fn get_optical_depth(start_cube: vec3<f32>, stop_cube: vec3<f32>) -> f32 {
     let look = stop_cube - start_cube;
     let look_length = length(look);
     let alphas = array<f32, 6>(
@@ -86,7 +87,7 @@ fn get_optical_depth(start_cube: vec3<f32>, stop_cube: vec3<f32>) -> vec3<f32> {
         start_alpha = stop_alpha;
     }
 
-    return depth * post.fog.xyz;
+    return depth;
 }
 
 fn get_sky_color_bright(start_cube: vec3<f32>, end_cube: vec3<f32>, sun_cube: vec3<f32>) -> vec3<f32> {
@@ -166,7 +167,8 @@ fn fs_main(@builtin(position) pos : vec4<f32>) -> @location(0) vec4<f32> {
         let optical_depth = get_optical_depth(start_cube.xyz, end_cube.xyz);
         let sky_color = get_sky_color(start_space.xyz, end_space.xyz, sun_cube);
 
-        color *= exp(-optical_depth);
+        color += post.emission.xyz * optical_depth;
+        color *= exp(-optical_depth * post.fog.xyz);
         color += sky_color;
     }
 

@@ -94,6 +94,8 @@ impl Physics {
         for (i, a) in self.rb_vendor.iter().enumerate() {
             for (j,  b) in self.rb_vendor.iter().enumerate() {
                 if j >= i {break;}
+                if a.warp_length.is_some() && b.warp_length.is_some() {continue;} // Don't check collisions between planets
+
                 let mut paired_reports = Vec::<CollisionReport>::new();
                 Collider::check_collisions(&a, &b, &mut |report| {
                     for old_report in &paired_reports {
