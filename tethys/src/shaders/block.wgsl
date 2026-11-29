@@ -110,5 +110,4 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     color.z *= illum;
 
     return color;
-    // return clamp_color(color);
 }

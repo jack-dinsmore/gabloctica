@@ -6,7 +6,7 @@ use noise::{NoiseFn, Perlin};
 use rand::{RngExt, rngs::ThreadRng};
 use rustc_hash::FxHashMap;
 
-use crate::{graphics::{Camera, FlatVertex, Graphics, IndexBuffer, ModelUniform, Renderer, Texture, UniformBuffer, VertexBuffer}, physics::STEFAN_BOLTZMANN, util::{CHUNK_SIZE, percentile}};
+use crate::{game::object::Planet, graphics::{Camera, FlatVertex, Graphics, IndexBuffer, ModelUniform, Renderer, Texture, UniformBuffer, VertexBuffer}, physics::{Physics, STEFAN_BOLTZMANN}, util::{CHUNK_SIZE, percentile}};
 
 const MAX_STEPS: usize = 300;
 const MAX_RADIUS: f32 = 1e8;
@@ -265,11 +265,13 @@ pub struct Star {
 }
 impl Star {
     pub fn new(pos: Vector3<f32>, rng: &mut ThreadRng) -> Self {
-        let temp: f32 = 3000.;
-        let width = 4;
+        let temp: f32 = 2300.;
+        let width = 266;
+        let density = 625. * (0.49 / 5.9e-3);
+
         let real_width = width as f32 * CHUNK_SIZE as f32;
         let lum = STEFAN_BOLTZMANN as f32 * temp.powi(4) * 6.*real_width*real_width;
-        let mass = 100. * real_width*real_width*real_width;
+        let mass = density * real_width*real_width*real_width;
         Self {
             pos,
             temp,
@@ -277,5 +279,11 @@ impl Star {
             mass,
             width,
         }
+    }
+    
+    pub(crate) fn spawn_planets(&self, graphics: &Graphics, physics: &mut Physics, planets: &mut Vec<Planet>) {
+        let pos = Vector3::new(-1.7e5, 0., 0.);
+        planets.push(Planet::star(graphics, physics, &self));
+        planets.push(Planet::new(graphics, physics, self, pos));
     }
 }

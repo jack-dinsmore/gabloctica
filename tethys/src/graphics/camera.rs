@@ -58,7 +58,7 @@ impl Camera {
         });
 
         Self {
-            pos: Vector3::new(0., 0., (5.)*16.),
+            pos: Vector3::new(0., 0., 0.),
             theta: 1.57,
             phi: 3.14,
             up,
@@ -110,7 +110,7 @@ impl Camera {
         let proj = cgmath::perspective(cgmath::Deg(self.fovy), self.aspect, NEAR_DISTANCE, RENDER_DISTANCE);
         let view_proj = proj * view;
 
-        let rel_pos = lighting.pos.cast().unwrap();
+        let rel_pos = (lighting.pos - self.pos).cast().unwrap().normalize();
         let view = cgmath::Matrix4::look_at_rh(
             Point3::from_vec(rel_pos.normalize()),
             Point3::new(0., 0., 0.),

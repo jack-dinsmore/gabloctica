@@ -95,11 +95,9 @@ impl Game {
 
         let mut galaxy = Galaxy::new(&graphics);
         galaxy.update_skybox(&graphics, &camera, Vector3::new(-1e7, 0., 0.));
-
-        let planets = vec![
-            Planet::star(&graphics, &mut physics, &galaxy.stars[0]),
-            Planet::new(&graphics, &mut physics),
-        ];
+        
+        let mut planets = Vec::new();
+        galaxy.stars[0].spawn_planets(&graphics, &mut physics, &mut planets);
 
         let ships = vec![
             // Ship::new(&graphics, &mut physics, RigidBodyInit { pos: Vector3::new(12., 3., 133.), vel: Vector3::new(0., 3., 0.), ori: cgmath::Quaternion::new(0., 0., 0.01, 1.), ..Default::default() }),
@@ -107,7 +105,7 @@ impl Game {
         ];
         let entities = vec![
             // Entity::new(&mut physics, RigidBodyInit {pos: Vector3::new(-200., 0., 80.), vel: Vector3::new(0., 0., 0.), ..Default::default()}),
-            Entity::new(&mut physics, RigidBodyInit {pos: Vector3::new(-1200., 0., 200.), vel: Vector3::new(0., 0., 0.), ..Default::default()}),
+            Entity::new(&mut physics, RigidBodyInit {pos: Vector3::new(-1.7e5, 0., 200.), vel: Vector3::new(0., 1333.27, 0.), ..Default::default()}),
         ];
 
         // Set cursor to center of screen
@@ -370,11 +368,15 @@ impl Game {
             dist_a.total_cmp(&dist_b)
         });
 
-        let my_planet = if closest_planets.is_empty() {None} else {Some(closest_planets[0])};
         self.post_processor.update_buffer(&self.graphics, &self.camera, &closest_planets);
+
+        self.lighting.update(&self.planets, &self.camera);
+        self.physics.update(delta_t);
+        self.fps_counter.update(delta_t);
 
         // Update camera
         const SPEED: f64 = 0.2;
+        let my_planet = self.get_my_planet_index().map(|i| &self.planets[i]);
         let camera_motion = ((SPEED*delta_t) as f32 *self.mouse_motion.0, (SPEED*delta_t) as f32 *self.mouse_motion.1);
         self.mouse_motion = (0., 0.);
         self.camera.update(&self.entities[0], my_planet, &self.lighting, camera_motion);
@@ -390,9 +392,6 @@ impl Game {
         for entity in &mut self.entities {
             entity.update(delta_t, &self.physics, &self.ships, &self.planets);
         }
-        
-        self.physics.update(delta_t);
-        self.fps_counter.update(delta_t);
     }
 
     pub fn draw(&mut self) {

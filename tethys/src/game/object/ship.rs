@@ -1,6 +1,6 @@
 use cgmath::{InnerSpace, Vector3};
 use rustc_hash::FxHashMap;
-use crate::{game::object::{BlockProperties, Object, RENDER_DISTANCE, chunk::{PhysicalBlock, PhysicalChunk}}, graphics::{GraphicalChunk, Graphics}, physics::{Physics, RigidBodyInit}, util::Ori};
+use crate::{game::object::{BlockProperties, Object, chunk::{PhysicalBlock, PhysicalChunk}}, graphics::{GraphicalChunk, Graphics}, physics::{Physics, RigidBodyInit}, util::Ori};
 
 pub struct Ship {
     pub object: Object,
@@ -21,11 +21,8 @@ impl Ship {
 
         // Load/unload the entire planet
         let dist = (character_pos - self.object.body.pos).magnitude();
-        if self.loaded.is_none() && dist < 2. * RENDER_DISTANCE as f64 {
+        if self.loaded.is_none() {
             self.load(graphics, properties);
-        };
-        if self.loaded.is_some() && dist > 2. * RENDER_DISTANCE as f64 {
-            self.loaded = None;
         };
     }
     

@@ -1,7 +1,7 @@
 use cgmath::Vector3;
 use itertools::izip;
 
-use crate::{physics::{BOLTZMANN, NEWTON_G, PROTON_MASS, STEFAN_BOLTZMANN}, util::lerp};
+use crate::{physics::{BOLTZMANN_PROTON_RATIO, NEWTON_G, STEFAN_BOLTZMANN}, util::lerp};
 
 #[derive(Clone, Debug)]
 pub struct Chemical {
@@ -19,10 +19,10 @@ impl Chemical {
         Self {
             critical: (600., 1e3),
             triple: (270., 1e-1),
-            molecular_mass: 18.,
+            molecular_mass: 10.,
             liquid_density: 1.,
             specific_heat: 0.004,
-            opacity: Vector3::new(0.3, 0.5, 1.) * 3.,
+            opacity: Vector3::new(0.3, 0.5, 1.) * 0.1,
             emissivity: Vector3::new(0., 0., 0.),
         }
     }
@@ -30,7 +30,7 @@ impl Chemical {
         Self {
             critical: (300., 3e6),
             triple: (70., 3e1),
-            molecular_mass: 18.,
+            molecular_mass: 14.,
             liquid_density: 1.,
             specific_heat: 0.,
             opacity: Vector3::new(0., 0., 0.),
@@ -45,7 +45,7 @@ impl Chemical {
             liquid_density: 1.,
             specific_heat: 0.,
             opacity: Vector3::new(0., 0., 0.),
-            emissivity: Vector3::new(1., 1., 1.),
+            emissivity: Vector3::new(1., 1., 1.) * 0.03,
         }
     }
 
@@ -138,7 +138,7 @@ impl Concentration {
         mean_mm /= total_pressure;
         specific_heat /= total_pressure;
         
-        let scale_height = BOLTZMANN * temperature / (PROTON_MASS * mean_mm * self.g_accel);
+        let scale_height = BOLTZMANN_PROTON_RATIO * temperature / (mean_mm * self.g_accel);
         extinction *= scale_height;
         emissivity *= scale_height;
         let eta = (total_pressure * specific_heat / (STEFAN_BOLTZMANN as f32 * temperature.powi(3) * (self.g_accel*scale_height).sqrt())).tanh();

@@ -182,6 +182,11 @@ impl RigidBodyData {
         self.vel += self.forces * delta_t / self.mass;
         self.pos += self.vel * delta_t;
 
+        if self.pos.magnitude() > 1e7 {
+            dbg!(self.forces, self.mass);
+            panic!();
+        }
+
         self.forces = Vector3::zero();
         self.torques = Vector3::zero();
     }

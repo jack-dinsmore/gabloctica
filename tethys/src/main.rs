@@ -58,7 +58,10 @@ impl ApplicationHandler<Graphics> for Initializer {
                 while last_time.elapsed().as_secs_f64() < 1./MAX_FRAME_RATE { // FPS cap
                     continue;
                 }
-                let delta_t = last_time.elapsed().as_secs_f64().min(1./MIN_FRAME_RATE);
+                let mut delta_t = last_time.elapsed().as_secs_f64();
+                if delta_t > 1./MIN_FRAME_RATE {
+                    delta_t = 1./MAX_FRAME_RATE;
+                }
                 *last_time = Instant::now();
                 game.update(delta_t);
                 game.draw()

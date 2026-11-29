@@ -9,7 +9,7 @@ use textures::BlockSelector;
 use crate::game::chemistry::{Chemical, Concentration, State};
 use crate::game::galaxy::Star;
 use crate::game::object::chunk::PhysicalChunk;
-use crate::game::object::{BlockProperties, RENDER_DISTANCE};
+use crate::game::object::{BlockProperties};
 use crate::game::object::Object;
 use crate::graphics::{Camera, GraphicalChunk, Graphics};
 use crate::physics::{MoI, NEWTON_G, Physics, RigidBody, RigidBodyInit, STEFAN_BOLTZMANN};
@@ -40,12 +40,12 @@ pub struct Planet {
     width: u32,
     seed: u64,
     mass: f32,
-    is_star: bool,
+    pub is_star: bool,
     concentration: Concentration,
     pub object: Object,
 
     /// Sun flux contains the temperature of the star if this planet is a star
-    sun_lum: f32,
+    pub sun_lum: f32,
     to_sun: Vector3<f32>,
     spin_local: Vector3<f32>,
 
@@ -183,18 +183,20 @@ impl LoadedPlanet {
 
 
 impl Planet {
-    pub fn new(graphics: &Graphics, physics: &mut Physics) -> Self {
+    pub fn new(graphics: &Graphics, physics: &mut Physics, star: &Star, pos: Vector3<f32>) -> Self {
         let width = 8;
         let real_width = width as f32 * CHUNK_SIZE as f32;
-        let mass = real_width.powi(3);
-        let pos = Vector3::new(-1200., 0., 0.);
+        let mass = 625. * real_width.powi(3);
+        let vel = (NEWTON_G as f32 * star.mass / pos.magnitude()).sqrt();
+        let vel = Vector3::new(0., vel, 0.);
 
         let moi = mass as f64 * real_width.powi(2) as f64 / 6.;
         let rb_init = RigidBodyInit {
             mass: mass as f64,
             moi: MoI::new_diagonal(Vector3::new(1., 1., 1.)*moi),
             warp_length: Some(((width-2)*CHUNK_SIZE) as f64/2.),
-            pos: pos,
+            pos: pos.cast().unwrap(),
+            vel: vel.cast().unwrap(),
             ..Default::default()
         };
         let object = Object::new(graphics, physics, rb_init);
@@ -209,9 +211,9 @@ impl Planet {
             seed: 79842121,
             width,
             mass,
-            to_sun: -pos.cast().unwrap(),
+            to_sun: -pos,
             spin_local: Vector3::new(0., 0., 0.1),
-            sun_lum: 1.5e14,
+            sun_lum: star.lum,
             concentration,
             object,
             is_star: false,
@@ -258,11 +260,8 @@ impl Planet {
 
         // Load/unload the entire planet
         let dist = (character_pos - self.object.body.pos).magnitude();
-        if self.loaded.is_none() && dist < 2. * RENDER_DISTANCE as f64 * CHUNK_SIZE as f64 {
+        if self.loaded.is_none() {
             self.load(graphics, properties);
-        };
-        if self.loaded.is_some() && dist > 2. * RENDER_DISTANCE as f64 * CHUNK_SIZE as f64 {
-            self.loaded = None;
         };
 
         // Load chunks
@@ -282,20 +281,14 @@ impl Planet {
             let keys = self.object.graphical_chunks.keys().copied().collect::<Vec<_>>();
             for coord in keys {
                 let detail = get_detail(coord.0 - character_chunk.0, coord.1 - character_chunk.1,coord.2 - character_chunk.2,);
-                if detail == 0 {
-                    loaded.unload_chunk(coord, &self.object.physical_chunks[&coord]);
-                    self.object.physical_chunks.remove(&coord);
-                    self.object.graphical_chunks.remove(&coord);
-                    collider.chunks.remove(&coord);
-                } else {
-                    self.object.graphical_chunks.get_mut(&coord).unwrap().set_detail(detail, graphics);
-                }
+                self.object.graphical_chunks.get_mut(&coord).unwrap().set_detail(detail, graphics);
             }
     
             // Load new chunks
-            for dx in (-RENDER_DISTANCE)..RENDER_DISTANCE {
-                for dy in (-RENDER_DISTANCE)..RENDER_DISTANCE {
-                    for dz in (-RENDER_DISTANCE)..RENDER_DISTANCE {
+            let max_chunk_dist = self.width as i32 / 2 + 3;
+            for dx in (-max_chunk_dist)..=max_chunk_dist {
+                for dy in (-max_chunk_dist)..=max_chunk_dist {
+                    for dz in (-max_chunk_dist)..=max_chunk_dist {
                         let coord = (character_chunk.0 + dx, character_chunk.1 + dy, character_chunk.2 + dz);
                         if let None = self.object.physical_chunks.get(&coord) {
                             if let Some(mut chunk) = loaded.load_chunk(graphics, properties, coord) {
@@ -325,9 +318,9 @@ impl Planet {
         if self.is_star {
             // Load the star
             let body_width = 1; // By convention, the star cube has width 1
-            let true_width = self.width as f32 * CHUNK_SIZE as f32;
             let selector = BlockSelector::blank();
             let (scale_height, extinction, emissivity, eta) = self.concentration.get_gas_transmission(self.sun_lum);
+            let scale_height = self.width as f32 * CHUNK_SIZE as f32;
             
             self.loaded = Some(LoadedPlanet {
                 alt_interp: SphericalInterpolator::new(|pos| {0.}, body_width),
@@ -563,7 +556,6 @@ fn get_detail(dx: i32, dy: i32, dz: i32) -> usize {
     match dist {
         0..8 => 1,
         8..12 => 2,
-        // 12..RENDER_DISTANCE => 4,
         _ => 0, // Unloaded
     }
 }

@@ -8,10 +8,9 @@ pub use collisions::{shapes, Collider, CollisionReport};
 use rustc_hash::FxHashSet;
 use crate::util::Vendor;
 
-pub const NEWTON_G: f64 = 1e-2;
+pub const NEWTON_G: f64 = 5.9e-3 / 625.;
 pub const STEFAN_BOLTZMANN: f64 = 1.;
-pub const PROTON_MASS: f32 = 1.;
-pub const BOLTZMANN: f32 = 5.;
+pub const BOLTZMANN_PROTON_RATIO: f32 = 10.;
 const GRAVITY_P: i32 = 20;
 
 fn gravity(x: Vector3<f64>, v: Vector3<f64>, mass: f64, warp_length: f64) -> Vector3<f64> {
@@ -45,7 +44,14 @@ fn gravity(x: Vector3<f64>, v: Vector3<f64>, mass: f64, warp_length: f64) -> Vec
         + 5.0 * q * a * a
         + u * (3.0 * a * a - b);
 
-    -e * (mass * NEWTON_G / (s * s)) + (vel * (2.0 * gamma) - e * (warp_length * phi / (s * s)))
+    let accel = -e * (mass * NEWTON_G / (s * s)) + (vel * (2.0 * gamma) - e * (warp_length * phi / (s * s)));
+
+    if accel.magnitude() > 100. {
+        dbg!(accel);
+        panic!();
+    }
+
+    accel
 }
 
 pub struct Physics {
@@ -77,13 +83,12 @@ impl Physics {
         for (i, planet) in self.rb_vendor.iter().enumerate() {
             if let Some(warp_length) = planet.warp_length {
                 for (j, mut part) in &mut self.rb_vendor.iter().enumerate() {
-                    if j == i {continue;}
-                    if let None = part.warp_length {
-                        let dpos = planet.ori.invert() * (part.pos - planet.pos);
-                        let dvel = planet.ori.invert() * (part.vel - planet.vel);
-                        let force = part.mass * gravity(dpos, dvel, planet.mass, warp_length);
-                        part.add_force(planet.ori * force);
-                    }
+                    if i == j {continue;}
+                    let dpos = planet.ori.invert() * (part.pos - planet.pos);
+                    let dvel = planet.ori.invert() * (part.vel - planet.vel);
+                    let accel = planet.ori * gravity(dpos, dvel, planet.mass, warp_length);
+                    let force = part.mass * accel;
+                    part.add_force(force);
                 }
             }
         }
