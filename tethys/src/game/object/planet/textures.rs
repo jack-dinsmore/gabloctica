@@ -216,7 +216,7 @@ impl BlockSelector {
     
     pub fn get_structure(&self, altitude: f32, humidity: f32, temperature: f32, rng: &mut impl Rng) -> Option<&Structure> {
         for structure in &self.structures {
-            if rng.random::<f32>() < 0.005 {
+            if rng.random::<f32>() < 0.0005 {
                 return Some(structure)
             }
         }

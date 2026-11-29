@@ -1,8 +1,9 @@
 mod algo;
 pub mod shapes;
 
-use cgmath::{InnerSpace, Vector3};
+use cgmath::{InnerSpace, Rotation, Vector3};
 use rustc_hash::FxHashMap;
+use wgpu::TextureFormat::Depth16Unorm;
 use std::cmp::Ordering;
 use crate::{physics::{RigidBody, collisions::shapes::ObjectData}, util::BinaryIterator};
 use algo::ColliderType;
@@ -61,6 +62,31 @@ impl Collider {
             }
         });
         out
+    }
+
+    pub fn check_average_collision(a: &RigidBody, b: &RigidBody) -> Option<CollisionReport> {
+        let mut n_reports = 0;
+        let mut max_depth = 0.;
+        let mut point = Vector3::new(0., 0., 0.);
+        let mut normal = Vector3::new(0., 0., 0.);
+        Self::check_collisions(a, b, &mut |report| {
+            n_reports += 1;
+            max_depth = report.depth.max(max_depth);
+            point += a.pos + a.ori * report.p1;
+            normal += report.normal;
+        });
+        if n_reports > 0 {
+            point /= n_reports as f64;
+            normal /= n_reports as f64;
+            Some(CollisionReport {
+                normal: normal.normalize(),
+                depth: max_depth,
+                p1: a.ori.invert() * (point - a.pos),
+                p2: b.ori.invert() * (point - b.pos),
+            })
+        } else {
+            None
+        }
     }
 
     /// Check for a collision between two rigid bodies and save all collisions to a list

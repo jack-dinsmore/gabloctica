@@ -60,9 +60,12 @@ impl Entity {
         }
 
         if let Some(planet) = self.get_my_planet(planets) {
-            if physics.contacting(&self.body, &planet.object.body) {
+            let planet_body = &planet.object.body;
+            if physics.contacting(&self.body, &planet_body) {
+                // Contact is established
                 let up = self.body.ori * Vector3::new(0., 0., 1.);
-                let planet_normal = planet.object.body.ori * match planet.get_face_index(self.body.pos) {
+                self.body.ang_vel = planet_body.ang_vel;
+                let planet_normal = planet_body.ori * match planet.get_face_index(self.body.pos) {
                     0 => Vector3::new(1., 0., 0.),
                     1 => Vector3::new(-1., 0., 0.),
                     2 => Vector3::new(0., 1., 1.),

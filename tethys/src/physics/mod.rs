@@ -46,11 +46,6 @@ fn gravity(x: Vector3<f64>, v: Vector3<f64>, mass: f64, warp_length: f64) -> Vec
 
     let accel = -e * (mass * NEWTON_G / (s * s)) + (vel * (2.0 * gamma) - e * (warp_length * phi / (s * s)));
 
-    if accel.magnitude() > 100. {
-        dbg!(accel);
-        panic!();
-    }
-
     accel
 }
 
@@ -101,6 +96,7 @@ impl Physics {
                 if j >= i {break;}
                 if a.warp_length.is_some() && b.warp_length.is_some() {continue;} // Don't check collisions between planets
 
+                /* TODO
                 let mut paired_reports = Vec::<CollisionReport>::new();
                 Collider::check_collisions(&a, &b, &mut |report| {
                     for old_report in &paired_reports {
@@ -112,6 +108,11 @@ impl Physics {
                     self.collision_pairs.push((a.clone(), b.clone()));
                     self.collision_reports.push(report);
                 });
+                */
+                if let Some(report) = Collider::check_average_collision(&a, &b) {
+                    self.collision_pairs.push((a.clone(), b.clone()));
+                    self.collision_reports.push(report);
+                }
             }
         }
 
