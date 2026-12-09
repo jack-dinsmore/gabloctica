@@ -2,6 +2,7 @@ struct CameraUniform {
     view_proj: mat4x4<f32>,
     view_proj_inv: mat4x4<f32>,
     shadow_proj: mat4x4<f32>,
+    info: vec4<f32>,
 };
 struct ModelUniform {
     model: mat4x4<f32>,
@@ -103,7 +104,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 
     var illum = shadow * dot(in.normal.xyz, to_light);
 
-    illum = max(illum, 0.05);
+    illum = max(illum, 0.01);
 
     color.x *= illum;
     color.y *= illum;

@@ -105,7 +105,7 @@ impl Galaxy {
     }
 
     pub fn update_skybox(&mut self, graphics: &Graphics, camera: &Camera, camera_pos: Vector3<f32>) {
-        let size = 32;//512;
+        let size = 32;
         let mut image = ImageBuffer::from_pixel(3*size, 2*size, Rgba([0, 0, 0, 255]));
 
         // Partition the stars
@@ -169,7 +169,7 @@ impl Galaxy {
             }
         }
 
-        const BRIGHTNESS: f32 = 1.;
+        const BRIGHTNESS: f32 = 0.03;
         let min_color = percentile(&colors.iter().map(|c| c.1[0].max(c.1[1].max(c.1[2]))).collect::<Vec<_>>(), 50.);
         let max_color = colors.iter().fold(0., |a, c| c.1[0].max(c.1[1].max(c.1[2].max(a))));
         for (pos, color) in colors {

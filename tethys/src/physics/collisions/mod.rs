@@ -3,7 +3,6 @@ pub mod shapes;
 
 use cgmath::{InnerSpace, Rotation, Vector3};
 use rustc_hash::FxHashMap;
-use wgpu::TextureFormat::Depth16Unorm;
 use std::cmp::Ordering;
 use crate::{physics::{RigidBody, collisions::shapes::ObjectData}, util::BinaryIterator};
 use algo::ColliderType;

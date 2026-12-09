@@ -125,7 +125,8 @@ impl Graphics {
         let width = size.width.max(1);
         let height = size.height.max(1);
         
-        let surface_config = surface.get_default_config(&adapter, width, height).unwrap();
+        let mut surface_config = surface.get_default_config(&adapter, width, height).unwrap();
+        surface_config.usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC;
         surface.configure(&device, &surface_config);
 
         let (surface_texture, surface_texture_view, depth_texture, depth_texture_view) = make_post_textures(&device, (width, height));
@@ -167,7 +168,7 @@ impl Graphics {
         let mut encoder = self.device.create_command_encoder(&CommandEncoderDescriptor { label: None });
 
         {
-            let renderer = Renderer::new(&self, &mut encoder, frame_view);
+            let renderer = Renderer::new(&self, &mut encoder, &frame.texture, frame_view);
             render(renderer);
         }
         self.queue.submit(Some(encoder.finish()));
@@ -193,22 +194,26 @@ impl Graphics {
 pub struct Renderer<'a> {
     encoder_ptr: *mut wgpu::CommandEncoder,
     frame_view: wgpu::TextureView,
+    surface_texture: &'a wgpu::Texture,
     surface_texture_view: &'a wgpu::TextureView,
     render_pass: Option<wgpu::RenderPass<'a>>,
     depth_texture_view: &'a wgpu::TextureView,
     group_map: [u32; 5],
+    brightness: f32,
 }
 impl<'a> Renderer<'a> {
-    pub fn new(graphics: &'a Graphics, encoder: &'a mut wgpu::CommandEncoder, frame_view: wgpu::TextureView) -> Self {
+    pub fn new(graphics: &'a Graphics, encoder: &'a mut wgpu::CommandEncoder, surface_texture: &'a wgpu::Texture, frame_view: wgpu::TextureView) -> Self {
         let encoder_ptr = encoder as *mut _;
 
         Self {
             render_pass: None,
+            surface_texture,
             frame_view,
             encoder_ptr,
             depth_texture_view: &graphics.depth_texture_view,
             group_map: [0; 5],
             surface_texture_view: &graphics.surface_texture_view,
+            brightness: 1.
         }
     }
 
@@ -306,6 +311,10 @@ impl<'a> Renderer<'a> {
         }));
     }
 
+    pub fn stop(&mut self) {
+        self.render_pass.take();
+    }
+
     pub fn start_font(&mut self) {
         self.render_pass.take();
         let encoder_ref = self.encoder();
@@ -343,5 +352,9 @@ impl<'a> Renderer<'a> {
     
     fn get_group(&self, typ: ResourceType) -> u32 {
         self.group_map[typ as usize]
+    }
+    
+    pub fn calculate_brightness(&mut self) {
+        todo!()
     }
 }

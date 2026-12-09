@@ -454,7 +454,9 @@ impl Game {
 
                 // Post
                 self.post_processor.render(&mut renderer, &self.camera, &self.lighting, &self.block_properties.get_texture());
-                
+                renderer.stop();
+                self.camera.update_brightness(&mut renderer);
+
                 // Draw text
                 self.font.render(&mut renderer, &self.camera, &self.lighting);
             },

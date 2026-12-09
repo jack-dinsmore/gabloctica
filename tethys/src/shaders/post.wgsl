@@ -2,6 +2,7 @@ struct CameraUniform {
     view_proj: mat4x4<f32>,
     view_proj_inv: mat4x4<f32>,
     shadow_proj: mat4x4<f32>,
+    info: vec4<f32>,
 };
 struct LightUniform {
     pos: vec4<f32>,
@@ -179,5 +180,5 @@ fn fs_main(@builtin(position) pos : vec4<f32>) -> @location(0) vec4<f32> {
         color += sky_color;
     }
 
-    return vec4(color, 1.);
+    return vec4(color/camera.info.x, 1.);
 }

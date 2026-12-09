@@ -15,6 +15,20 @@ pub struct StorageBuffer {
     pub(in crate::graphics) buffer: wgpu::Buffer,
 }
 
+pub struct CommunicationBuffer {
+    pub(in crate::graphics) buffer: wgpu::Buffer,
+    unpadded_width: usize,
+    padded_width: usize,
+    height: usize,
+    pub n_pixels: usize,
+}
+pub struct CommunicationBufferIter<'a> {
+    buffer: &'a CommunicationBuffer,
+    view: Option<wgpu::BufferView<'a>>,
+    x: usize,
+    y: usize,
+}
+
 pub struct VertexBuffer<V: Vertex> {
     pub(in crate::graphics) buffer: wgpu::Buffer,
     phantom: PhantomData<V>
@@ -95,6 +109,83 @@ impl StorageBuffer {
 
     pub fn write_offset<T: NoUninit>(&self, graphics: &Graphics, data: &[T], offset: u64) {
         graphics.queue.write_buffer(&self.buffer, offset, bytemuck::cast_slice(data));
+    }
+}
+
+impl CommunicationBuffer {
+    pub fn new(graphics: &Graphics, width: usize, height: usize) -> Self {
+        let unpadded_width = width * 4;
+        let padded_width = (unpadded_width as f32 / wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as f32).ceil() as usize * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize;
+        let descriptor = wgpu::BufferDescriptor {
+            label: Some("Storage Buffer"),
+            size: (padded_width * height) as u64,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        };
+        let buffer = graphics.device.create_buffer(&descriptor);
+
+        Self {
+            unpadded_width,
+            padded_width,
+            height: height,
+            buffer,
+            n_pixels: unpadded_width*height
+        }
+    }
+
+    pub fn copy_from_texture(&self, renderer: &mut Renderer, texture: &wgpu::Texture) {
+        renderer.encoder().copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture: &renderer.surface_texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &self.buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(self.padded_width as u32),
+                    rows_per_image: Some(self.height as u32),
+                },
+            },
+            renderer.surface_texture.size(),
+        );
+    }
+
+    pub fn iter<'a>(&'a self, graphics: &Graphics) -> CommunicationBufferIter<'a> {
+        let slice = self.buffer.slice(..);
+        slice.map_async(wgpu::MapMode::Read, |result| result.unwrap());
+        graphics.device.poll(wgpu::PollType::Wait).unwrap();
+        CommunicationBufferIter {
+            buffer: self,
+            view: Some(slice.get_mapped_range()),
+            x: 0,
+            y: 0,
+        }
+    }
+}
+
+impl<'a> Iterator for CommunicationBufferIter<'a> {
+    type Item = [u8; 4];
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.x >= self.buffer.unpadded_width as usize {
+            self.x = 0;
+            self.y += 1;
+        }
+        if self.y >= self.buffer.height as usize {
+            return None;
+        }
+        let index = self.x + self.y * self.buffer.padded_width as usize;
+        self.x += 4;
+        let view = self.view.as_ref().unwrap();
+        Some([view[index+0], view[index+1], view[index+2], view[index+3]])
+    }
+}
+impl<'a> Drop for CommunicationBufferIter<'a> {
+    fn drop(&mut self) {
+        self.view.take();
+        self.buffer.buffer.unmap();
     }
 }
 

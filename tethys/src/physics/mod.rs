@@ -177,7 +177,6 @@ impl Physics {
             let (i, j) = self.collision_pairs[*c].clone();
             let restitution = (i.restitution * j.restitution).sqrt();
             let normal_c = self.collision_reports[*c].normal;
-            dbg!(&self.collision_reports[*c]);
             let pi = self.collision_reports[*c].p1;
             let pj = self.collision_reports[*c].p2;
 
@@ -215,7 +214,6 @@ impl Physics {
             // Note M is supposed to be symmetric and positive definite
         }
 
-        dbg!(&m);
         m.llt(Side::Upper).unwrap().solve_in_place(&mut z);
 
         for (ci, c) in indices.iter().enumerate() {

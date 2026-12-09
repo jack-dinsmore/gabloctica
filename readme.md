@@ -8,8 +8,3 @@
 
 ## Biscuit
 * Finish machine implementation
-
-# Ideas
-
-## Title
-* Tetronomy
