@@ -1,20 +1,4 @@
-struct CameraUniform {
-    view_proj: mat4x4<f32>,
-    view_proj_inv: mat4x4<f32>,
-    shadow_proj: mat4x4<f32>,
-    info: vec4<f32>,
-};
-struct ModelUniform {
-    model: mat4x4<f32>,
-};
-struct LightUniform {
-    pos: vec4<f32>,
-};
-
-
-// ==========================
-// CUSTOM CODE
-// ==========================
+import package::structs::{CameraUniform, ModelUniform, LightUniform, shadow_map};
 
 struct VertexInput {
     @location(0) data: u32,
@@ -36,11 +20,6 @@ struct VertexOutput {
 @group(3) @binding(2) var t_shadow: texture_depth_2d;
 @group(3) @binding(3) var s_shadow: sampler_comparison;
 
-
-fn shadow_map(x: f32) -> f32 {
-    let b = 4.;
-    return (sqrt(b*b + x*x) - b) / x;
-}
 
 @vertex
 fn vs_main(

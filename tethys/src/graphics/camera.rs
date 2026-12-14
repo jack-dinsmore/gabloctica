@@ -6,7 +6,7 @@ use crate::graphics::resource::Uniform;
 use cgmath::{EuclideanSpace, InnerSpace, Matrix4, Point3, Quaternion, SquareMatrix, Vector3};
 
 const N_BRIGHTNESS_SAMPLES: usize = 64;
-const GAMMA: f32 = 0.4;
+const GAMMA: f32 = 0.6;
 const BRIGHTNESS_CHANGE_SPEED: f32 = 1.;
 
 

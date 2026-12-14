@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 /// This mod compiles quahog code into stack machine bytecode.
 mod parser;
 mod compiler;

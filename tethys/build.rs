@@ -1,6 +1,6 @@
 use std::{env, fs, path::Path};
 
-fn main() {
+fn load_all_blocks() {
     let out_dir = env::var("OUT_DIR").unwrap();
     let src = "../assets/scripts";
     println!("cargo:rerun-if-changed={}", src);
@@ -32,4 +32,19 @@ fn main() {
 
     include_text = format!("{}\n        scripts\n    }};\n}}", include_text);
     fs::write(Path::new(&out_dir).join("scripts.rs"), include_text).unwrap();
+}
+
+fn load_all_shaders() {
+    for filename in fs::read_dir("src/shaders").unwrap() {
+        let filename = filename.unwrap().file_name();
+        let filename = filename.to_str().unwrap();
+        let compiled_code = wesl::Compiler::default().compile(&format!("src/shaders/{}", filename)).unwrap();
+        compiled_code.emit_rerun_if_changed();
+        compiled_code.write_artifact(&filename[..filename.len() - 5])
+    }
+}
+
+fn main() {
+    load_all_blocks();
+    load_all_shaders();
 }

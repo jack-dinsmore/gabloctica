@@ -1,4 +1,5 @@
 use bytemuck::Zeroable;
+use wesl_core::include_wesl;
 use crate::game::object::Planet;
 use crate::graphics::{Camera, Graphics, GridTexture, Lighting, NEAR_DISTANCE, PostRenderer, PostVertex, RENDER_DISTANCE, RenderTarget, Renderer, ResourceType, Shader};
 use crate::graphics::{UniformBuffer, Uniform};
@@ -27,7 +28,7 @@ pub struct PostProcessor {
 
 impl PostProcessor {
     pub fn new(graphics: &mut Graphics, camera: &Camera) -> Self {
-        let shader = Shader::new::<PostVertex>(graphics, include_str!("../../shaders/post.wgsl"), vec![
+        let shader = Shader::new::<PostVertex>(graphics, include_wesl!("post"), vec![
             ResourceType::Post,
             ResourceType::Camera,
             ResourceType::Lighting,

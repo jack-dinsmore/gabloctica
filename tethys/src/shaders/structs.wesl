@@ -1,14 +1,30 @@
 struct CameraUniform {
     view_proj: mat4x4<f32>,
-    shadow_proj: mat4x4<f32>,
     view_proj_inv: mat4x4<f32>,
+    shadow_proj: mat4x4<f32>,
     info: vec4<f32>,
 };
 struct ModelUniform {
     model: mat4x4<f32>,
 };
+struct LightUniform {
+    pos: vec4<f32>,
+};
+
+struct PostUniform {
+    viewport: vec4<f32>,
+    planet_model_inv: array<mat4x4<f32>, 8>,
+    fog: array<vec4<f32>, 8>,
+    emission: array<vec4<f32>, 8>,
+};
 
 const TEXTURE_SIZE: f32 = 16.; // Blocks per texture
+
+fn shadow_map(x: f32) -> f32 {
+    let b = 4.;
+    return (sqrt(b*b + x*x) - b) / x;
+}
+
 
 fn rgb_to_hsl(c: vec3<f32>) -> vec3<f32> {
     let maxc = max(c.r, max(c.g, c.b));
@@ -72,40 +88,4 @@ fn clamp_color(c: vec4<f32>) -> vec4<f32> {
     // hsl = round(hsl*32.) / 32.;
     // hsl.y = 1.;
     return vec4(hsl_to_rgb(hsl), c.w);
-}
-
-// ==========================
-// CUSTOM CODE
-// ==========================
-
-struct VertexInput {
-    @location(0) position: vec4<f32>,
-    @location(1) texpos: vec2<f32>,
-}
-
-struct VertexOutput {
-    @builtin(position) clip_position: vec4<f32>,
-    @location(1) texpos: vec2<f32>,
-}
-
-@group(0) @binding(0) var<uniform> camera: CameraUniform;
-@group(1) @binding(0) var<uniform> model: ModelUniform;
-@group(2) @binding(0) var t_diffuse: texture_2d<f32>;
-@group(2) @binding(1) var s_diffuse: sampler;
-
-@vertex
-fn vs_main(
-    vert: VertexInput,
-) -> VertexOutput {
-    var out: VertexOutput;
-
-    out.clip_position = camera.view_proj * model.model * vert.position;
-    out.texpos = vert.texpos;
-    return out;
-}
-
-@fragment
-fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
-    var color = textureSample(t_diffuse, s_diffuse, in.texpos);
-    return clamp_color(color);
 }

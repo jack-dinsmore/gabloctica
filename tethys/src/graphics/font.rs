@@ -1,5 +1,6 @@
 use image::{ImageBuffer, Rgba};
 use rusttype::{Scale, point};
+use wesl_core::include_wesl;
 
 use crate::graphics::{Camera, Graphics, Lighting, RenderTarget, Renderer, ResourceType, Shader, StorageBuffer, TextVertex, Texture, resource::{IndexBuffer, VertexBuffer}};
 
@@ -27,7 +28,7 @@ const MAX_SIZE: usize = 1024;
 
 impl Font {
     pub fn new(graphics: &mut Graphics, camera: &Camera, bytes: &'static [u8]) -> Self {
-        let shader = Shader::new::<TextVertex>(graphics, include_str!("../shaders/font.wgsl"), vec![
+        let shader = Shader::new::<TextVertex>(graphics, include_wesl!("font"), vec![
             ResourceType::Texture,
         ], RenderTarget::Screen);
         let font = rusttype::Font::try_from_bytes(bytes).unwrap();

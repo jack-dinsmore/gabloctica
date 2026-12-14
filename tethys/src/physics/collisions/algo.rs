@@ -1,5 +1,3 @@
-use core::f64;
-
 use cgmath::{Array, InnerSpace, Quaternion, Rotation, Vector3, Zero};
 use crate::physics::RigidBody;
 

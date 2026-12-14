@@ -1,4 +1,3 @@
-use std::borrow::Cow;
 use wgpu::BlendState;
 
 use crate::graphics::{
@@ -23,7 +22,7 @@ impl Shader {
     pub fn new<V: Vertex>(graphics: &mut Graphics, source: &'static str, resources: Vec<ResourceType>, render_target: RenderTarget) -> Self {
         let shader = graphics.device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: None,
-            source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(source)),
+            source: wgpu::ShaderSource::Wgsl(source.into()),
         });
 
         // Create shader layout

@@ -1,22 +1,12 @@
-struct CameraUniform {
-    view_proj: mat4x4<f32>,
-    view_proj_inv: mat4x4<f32>,
-    shadow_proj: mat4x4<f32>,
-    info: vec4<f32>,
-};
-struct LightUniform {
-    pos: vec4<f32>,
-};
-struct PostUniform {
-    viewport: vec4<f32>,
-    planet_model_inv: array<mat4x4<f32>, 8>,
-    fog: array<vec4<f32>, 8>,
-    emission: array<vec4<f32>, 8>,
-};
+import package::structs::{PostUniform, CameraUniform, LightUniform, shadow_map};
 
-// ==========================
-// CUSTOM CODE
-// ==========================
+@group(0) @binding(0) var<uniform> post : PostUniform;
+@group(0) @binding(1) var color_tex : texture_multisampled_2d<f32>;
+@group(0) @binding(2) var depth_tex : texture_depth_multisampled_2d;
+@group(1) @binding(0) var<uniform> camera: CameraUniform;
+@group(2) @binding(0) var<uniform> lights: LightUniform;
+@group(3) @binding(2) var t_shadow: texture_depth_2d;
+@group(3) @binding(3) var s_shadow: sampler_comparison;
 
 @vertex
 fn vs_main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
@@ -27,19 +17,6 @@ fn vs_main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
     );
 
     return vec4(pos[i], 0.0, 1.0);
-}
-
-@group(0) @binding(0) var<uniform> post : PostUniform;
-@group(0) @binding(1) var color_tex : texture_multisampled_2d<f32>;
-@group(0) @binding(2) var depth_tex : texture_depth_multisampled_2d;
-@group(1) @binding(0) var<uniform> camera: CameraUniform;
-@group(2) @binding(0) var<uniform> lights: LightUniform;
-@group(3) @binding(2) var t_shadow: texture_depth_2d;
-@group(3) @binding(3) var s_shadow: sampler_comparison;
-
-fn shadow_map(x: f32) -> f32 {
-    let b = 4.;
-    return (sqrt(b*b + x*x) - b) / x;
 }
 
 fn get_containing_normal(pos: vec3<f32>) -> vec3<f32> {

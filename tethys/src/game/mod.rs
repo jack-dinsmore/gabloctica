@@ -19,6 +19,7 @@ use winit::{
     dpi::{PhysicalPosition, PhysicalSize},
     event::{KeyEvent, WindowEvent}, keyboard::{KeyCode, PhysicalKey},
 };
+use wesl_core::include_wesl;
 
 const LOOK_DIST: f64 = 5.;
 
@@ -74,18 +75,18 @@ impl Game {
     pub fn new(mut graphics: Graphics) -> Self {
         let mut physics = Box::new(Physics::new());
         let key_state = KeyState::new();
-        let block_shader = Shader::new::<BlockVertex>(&mut graphics, include_str!("../shaders/block.wgsl"), vec![
+        let block_shader = Shader::new::<BlockVertex>(&mut graphics, include_wesl!("block"), vec![
             ResourceType::Camera,
             ResourceType::Model,
             ResourceType::Lighting,
             ResourceType::Texture,
         ], RenderTarget::Texture);
-        let flat_shader = Shader::new::<FlatVertex>(&mut graphics, include_str!("../shaders/flat.wgsl"), vec![
+        let flat_shader = Shader::new::<FlatVertex>(&mut graphics, include_wesl!("flat"), vec![
             ResourceType::Camera,
             ResourceType::Model,
             ResourceType::Texture,
         ], RenderTarget::Texture);
-        let shadow_shader = Shader::new::<BlockVertex>(&mut graphics, include_str!("../shaders/shadow.wgsl"), vec![
+        let shadow_shader = Shader::new::<BlockVertex>(&mut graphics, include_wesl!("shadow"), vec![
             ResourceType::Camera,
             ResourceType::Model,
         ], RenderTarget::Shadow);
