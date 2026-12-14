@@ -101,11 +101,10 @@ impl Game {
         galaxy.stars[0].spawn_planets(&graphics, &mut physics, &mut planets);
 
         let ships = vec![
-            // Ship::new(&graphics, &mut physics, RigidBodyInit { pos: Vector3::new(12., 3., 133.), vel: Vector3::new(0., 3., 0.), ori: cgmath::Quaternion::new(0., 0., 0.01, 1.), ..Default::default() }),
-            // Ship::new(&graphics, &mut physics, RigidBodyInit { pos: Vector3::new(12., 13., 133.), vel: Vector3::new(0., -3., 0.), ..Default::default() }),
+            Ship::new(&graphics, &mut physics, RigidBodyInit { pos: Vector3::new(-1.7e5 + 10., 8., 242.5), vel: Vector3::new(0., 1333.27 + 30., 0.), ..Default::default() }),
         ];
         let entities = vec![
-            Entity::new(&mut physics, RigidBodyInit {pos: Vector3::new(-1.7e5, 0., 140.), vel: Vector3::new(0., 1333.27, 0.), ..Default::default()}),
+            Entity::new(&mut physics, RigidBodyInit {pos: Vector3::new(-1.7e5, 0.5, 250.), vel: Vector3::new(0., 1333.27 + 30., 0.), ..Default::default()}),
         ];
 
         // Set cursor to center of screen
@@ -116,12 +115,10 @@ impl Game {
         );
         graphics.window.set_cursor_position(center).unwrap();
 
-
         // Load block information
         let block_properties = BlockProperties::new(&graphics, &camera);
 
         let font = Font::new(&mut graphics, &camera, include_bytes!("../../../assets/Rockwell.ttc"));
-
 
         Self {
             graphics,

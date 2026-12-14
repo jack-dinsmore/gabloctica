@@ -478,7 +478,7 @@ impl SyntaxNode {
                                     if t == "else" {
                                         // It's an else statement
                                         if let None = start_index { return nodes[i].raise("`else` must follow an `if` statement"); }
-                                        Some(i)
+                                        Some(i+1) // End on the next guy
                                     } else {
                                         // It's something else
                                         Some(i)

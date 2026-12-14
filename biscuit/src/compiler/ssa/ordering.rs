@@ -42,13 +42,10 @@ impl Ssa {
                             let mut output = Vec::new();
                             for (body, condition) in items {
                                 output.append(&mut body.order());
-                                dbg!(&output);
                                 output.append(&mut condition.order());
-                                dbg!(&output);
                             }
                             if let Some(ssa) = ssa {
                                 output.append(&mut ssa.order());
-                                dbg!(&output);
                             }
                             output
                         },
