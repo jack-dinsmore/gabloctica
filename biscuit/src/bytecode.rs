@@ -43,7 +43,7 @@ pub enum Command {
     Nop,        // No operation
     Call,       // Call T
     Jmp,        // Unconditional jump to A
-    Jnz,        // Jump to A if not equal to zero
+    Jz,        // Jump to A if equal to zero
 
     Push,       // Push A
     Pop,        // Pop T
@@ -112,7 +112,7 @@ impl Command {
 
     pub fn takes_label_arg(&self) -> bool {
         match self {
-            Self::Jmp | Command::Jnz => true,
+            Self::Jmp | Command::Jz => true,
             _ => false,
         }
     }

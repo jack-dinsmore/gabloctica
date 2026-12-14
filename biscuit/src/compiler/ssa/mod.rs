@@ -5,6 +5,16 @@ use crate::bytecode::VariableType;
 pub(crate) use ordering::Ssa;
 
 #[derive(Clone, Debug)]
+pub enum ThetaIdentifier {
+    /// The return variable
+    Return,
+    /// A previously named variable. The data is the original locaton, and location in branch
+    Declared(Location, Location, Location),
+    /// An action
+    Action,
+}
+
+#[derive(Clone, Debug)]
 pub enum Instruction {
     Argument,
     LiteralVector(Vec<f64>),
@@ -12,8 +22,8 @@ pub enum Instruction {
 
     Call(u8, Location),
     LocalCall(String, Location),
-    Theta(usize, String),
-    Action(usize),
+    /// Branch index, variable theta name
+    Theta(usize, ThetaIdentifier),
 
     Ld(Location, Location), // Get index B f vector A
     St(Location, Location, Location), // Store C in index B of vector A 
@@ -40,8 +50,11 @@ pub enum Instruction {
 impl Instruction {
     pub fn is_action(&self) -> bool {
         match &self {
-            Instruction::Action(_) | Instruction::Call(_, _) | Instruction::LocalCall(_, _) | Instruction::Stb(_, _) |
-            Instruction::St(_, _, _) => true,
+            Instruction::Call(_, _) | Instruction::LocalCall(_, _) | Instruction::Stb(_, _) | Instruction::St(_, _, _) => true,
+            Instruction::Theta(_, identifier) => match identifier {
+                ThetaIdentifier::Action => true,
+                _ => false,
+            }
             _ => false,
         }
     }
@@ -53,14 +66,14 @@ impl Instruction {
             Instruction::Or(_, _) | Instruction::Xor(_, _) | Instruction::Not(_) | Instruction::Add(_, _) | 
             Instruction::Sub(_, _) | Instruction::Mul(_, _) | Instruction::Div(_, _) | Instruction::Neg(_) | 
             Instruction::Pow(_, _) => VariableType::Float,
-            Instruction::LocalCall(_, _) | Instruction::Action(_) => VariableType::Null,
+            Instruction::LocalCall(_, _) => VariableType::Null,
             Instruction::Argument | Instruction::Call(_, _) | Instruction::Theta(_, _) => unreachable!(),
         }
     }
     fn get_var_dependencies(&self) -> Vec<Location> {
         match &self {
             Instruction::Argument | Instruction::LiteralVector(_) | Instruction::LiteralFloat(_) => vec![],
-            Instruction::Theta(_, _) | Instruction::Action(_) => unreachable!(),
+            Instruction::Theta(_, _) => unreachable!(),
             Instruction::Call(_, a) | Instruction::LocalCall(_, a) | Instruction::Not(a) | Instruction::Neg(a) => {
                 vec![*a]
             },
@@ -79,7 +92,8 @@ impl Instruction {
 
 #[derive(Clone)]
 pub(super) enum Branch {
-    If(Vec<(Ssa, Ssa)>, Option<Ssa>), // ((body code, if condition), else code)
+    /// ((body code, if condition), else code)
+    If(Location, Ssa),
     Loop(Ssa),
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -88,20 +102,40 @@ pub(super) struct Location {
     pub index: u32,
 }
 impl Location {
-    pub fn internal(index: u32) -> Self {
+    pub fn local(index: u32) -> Self {
         Self {
             tier: 0,
             index
         }
     }
+    /// Convert from local to global
     pub fn graduate(&self) -> Self{
         Self {
             tier: self.tier + 1,
             index: self.index
         }
     }
+    /// Convert from global to local
+    pub fn demote(&self) -> Self{
+        Self {
+            tier: self.tier - 1,
+            index: self.index
+        }
+    }
+    pub fn is_local(&self) -> bool {
+        self.tier==0
+    }
 }
 impl std::fmt::Debug for Location {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.tier == 0 {
+            write!(f, "{:04}", self.index)
+        } else {
+            write!(f, "{}_{:04}", self.tier, self.index)
+        }
+    }
+}
+impl std::fmt::Display for Location {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         if self.tier == 0 {
             write!(f, "{:04}", self.index)

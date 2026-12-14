@@ -107,7 +107,7 @@ impl Function {
             arguments.insert(name.to_owned(), *typ);
         }
         let mut ssa = Ssa::new(&self.node, &arguments, available_functions)?;
-        ssa.order();
+        ssa.order(&[]);
         Ok(ssa)
     }
 }

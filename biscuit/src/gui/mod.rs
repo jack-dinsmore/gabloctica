@@ -26,7 +26,7 @@ impl App {
             let command = line.split(' ').nth(4).unwrap();
             ip += match command {
                 "call" => 2,
-                "jmp" | "jnz" | "push" => 9,
+                "jmp" | "jz" | "push" => 9,
                 _ => 1,
             };
         }
@@ -89,6 +89,7 @@ impl App {
             Some(v) => *v,
             None => usize::MAX
         };
+
         let height = inner.height - 1;
         let start_index = height * (selected as u16 / height);
         let stop_index = start_index + height;

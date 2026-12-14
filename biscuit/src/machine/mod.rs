@@ -97,8 +97,8 @@ impl Machine {
                         self.instructions.instructions[self.ip+8]
                     ]) as usize - 1;
                 },
-                Command::Jnz => {
-                    if self.stack.pop().ok_or(MachineError::Stack)? != 0. {
+                Command::Jz => {
+                    if *self.stack.last().ok_or(MachineError::Stack)? == 0. {
                         self.ip = u64::from_le_bytes([
                             self.instructions.instructions[self.ip+1],
                             self.instructions.instructions[self.ip+2],
