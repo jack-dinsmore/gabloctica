@@ -43,7 +43,7 @@ pub enum Command {
     Nop,        // No operation
     Call,       // Call T
     Jmp,        // Unconditional jump to A
-    Jz,        // Jump to A if equal to zero
+    Jz,         // Jump to A if equal to zero
 
     Push,       // Push A
     Pop,        // Pop T

@@ -42,9 +42,12 @@ pub struct Machine {
 
 impl Machine {
     pub fn new(instructions: Instructions, max_lines_per_tick: usize) -> Self {
-        let memory = Memory::new();
+        let mut memory = Memory::new();
+        let stack = vec![
+            memory.allocate() as f64 // Empty argument list
+        ];
         Self {
-            stack: Vec::new(),
+            stack,
             ip: 0,
             memory,
             instructions,
@@ -83,8 +86,10 @@ impl Machine {
                 Command::Pop => { self.stack.pop().ok_or(MachineError::Stack)?; },
                 Command::Dup => { self.stack.push(*self.stack.last().ok_or(MachineError::Stack)?); }
                 Command::Pip => { self.stack.push(self.ip as f64); },
-                Command::Jpop => { self.ip = self.stack.pop().ok_or(MachineError::Stack)?.round() as usize; },
-                
+                Command::Jpop => {
+                    self.ip = self.stack.pop().ok_or(MachineError::Stack)?.round() as usize;
+                    continue;
+                },
                 Command::Jmp => {
                     self.ip = u64::from_le_bytes([
                         self.instructions.instructions[self.ip+1],

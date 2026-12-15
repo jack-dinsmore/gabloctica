@@ -21,13 +21,13 @@ lazy_static! {
 struct Function {
     name: String,
     node: SyntaxNode,
-    return_value: VariableType,
+    return_type: VariableType,
     arguments: Vec<(String, VariableType)>,
 }
 
 impl Function {
     fn new(header: &SyntaxNode, body: &SyntaxNode) -> Result<Self, String> {
-        let mut return_value = VariableType::Float;
+        let mut return_type = VariableType::Float;
         let mut node_iter = match header {
             SyntaxNode::Adjacent(v) => v.iter(),
             _ => return header.raise("Invalid syntax 1"),
@@ -49,7 +49,7 @@ impl Function {
         let mut next = node_iter.next();
         if let Some(SyntaxNode::Parenthesis(c, _)) = next {
             if *c == "[" {
-                return_value = VariableType::List;
+                return_type = VariableType::List;
                 next = node_iter.next();
             }
         }
@@ -96,7 +96,7 @@ impl Function {
         Ok(Self {
             name: function_name.to_owned(),
             node: body.clone(),
-            return_value,
+            return_type,
             arguments,
         })
     }
@@ -106,7 +106,7 @@ impl Function {
         for (name, typ) in &self.arguments {
             arguments.insert(name.to_owned(), *typ);
         }
-        let mut ssa = Ssa::new(&self.node, &arguments, available_functions)?;
+        let mut ssa = Ssa::new(&self.node, &arguments, available_functions, self.return_type)?;
         ssa.order(&[]);
         Ok(ssa)
     }

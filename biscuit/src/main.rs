@@ -120,23 +120,30 @@ struct Run {
 
     #[arg(short, long)]
     output: Option<String>,
+
+    #[arg(short, long)]
+    dis: bool
 }
 impl Run {
     fn run(self) -> Result<(), String> {
+        // Compile the file
         let input = Path::new(&self.input);
+        let bytes = biscuit::compile_file(input.to_string_lossy().as_ref())?;
         let output = match &self.output {
             Some(v) => PathBuf::from(v),
             None => input.with_extension("b"),
         };
-        let bytes = biscuit::compile_file(input.to_string_lossy().as_ref())?;
         std::fs::write(&output, &bytes).map_err(|_| "Could not write output file".to_owned())?;
 
-        let asm_output = match &self.output {
-            Some(v) => PathBuf::from(v),
-            None => input.with_extension("basm"),
-        };
+        // Disassemble the file
         let text = biscuit::disassemble_file(output.to_string_lossy().as_ref())?;
-        std::fs::write(&asm_output, &text).map_err(|_| "Could not write output file".to_owned())?;
+        if self.dis {
+            let asm_output = match &self.output {
+                Some(v) => PathBuf::from(v),
+                None => input.with_extension("basm"),
+            };
+            std::fs::write(&asm_output, &text).map_err(|_| "Could not write output file".to_owned())?;
+        }
 
         let mut terminal = ratatui::init();
         let mut app = gui::App::new(Instructions::from_compiled(&bytes), text);
@@ -156,7 +163,5 @@ impl Run {
 
         ratatui::restore();
         Ok(())
-
-
     }
 }

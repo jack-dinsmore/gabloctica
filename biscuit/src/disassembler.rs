@@ -23,7 +23,7 @@ pub fn disassemble_bytes(s: &[u8], _filename: &str) -> Result<String, String> {
             _ => return Err("Invalid code".to_owned())
         };
 
-        let mut line = command.to_string().to_lowercase();
+        let mut command_str = command.to_string().to_lowercase();
         match command {
             Command::Push => {
                 let mut arg = f64::from_le_bytes([
@@ -39,10 +39,10 @@ pub fn disassemble_bytes(s: &[u8], _filename: &str) -> Result<String, String> {
                 if (arg - arg.round()).abs() < 1e-10 {
                     arg = arg.round();
                 }
-                line = format!("{} {}", line, arg);
+                command_str = format!("{} {}", command_str, arg);
             },
             
-            Command::Jmp | Command::Jz=> {
+            Command::Jmp | Command::Jz => {
                 let label_pos = u64::from_le_bytes([
                     *iter.next().ok_or("Corrupted file")?.1,
                     *iter.next().ok_or("Corrupted file")?.1,
@@ -55,18 +55,17 @@ pub fn disassemble_bytes(s: &[u8], _filename: &str) -> Result<String, String> {
                 ]) as usize;
                 label_index += 1;
                 labels.insert(label_pos, format!("label{}", label_index));
-                line = format!("{} label{}", line, label_index);
+                command_str = format!("{} label{}", command_str, label_index);
             },
             Command::Call => {
                 let function = GlobalFunction::try_from(*iter.next().ok_or("Corrupted file")?.1).unwrap();
-                line = format!("{} {}", line, function.to_string().to_uppercase());
+                command_str = format!("{} {}", command_str, function.to_string().to_uppercase());
             },
             _ => ()
         };
 
-        lines.push(format!("    {}", line));
+        lines.push(format!("    {}", command_str));
     }
-
 
     let instruction_nos = labels.keys().collect::<SortedVec<_>>();
     for instruction_no in instruction_nos.iter().rev() {

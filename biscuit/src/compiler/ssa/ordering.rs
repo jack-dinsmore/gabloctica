@@ -12,8 +12,8 @@ pub(crate) enum Ssa {
 }
 
 impl Ssa {
-    pub fn new(node: &SyntaxNode, arguments: &FxHashMap<String, VariableType>, available_functions: &FxHashMap<String, Function>) -> Result<Self, String> {
-        Ok(Ssa::Unordered{data: SsaData::new(node, arguments, available_functions)?})
+    pub fn new(node: &SyntaxNode, arguments: &FxHashMap<String, VariableType>, available_functions: &FxHashMap<String, Function>, return_type: VariableType) -> Result<Self, String> {
+        Ok(Ssa::Unordered{data: SsaData::new(node, arguments, available_functions, return_type)?})
     }
 
     /// Get the instruction order of this branch and return those used by previous tiers (if there are any)

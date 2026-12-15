@@ -29,15 +29,14 @@ impl<'a> Bytecode<'a> {
         let mut bytecode = Self {
             ssa,
             bytecode: Vec::new(),
-            running_stack: Vec::new(),
+            running_stack: vec![Location::ip()],
             labels: Vec::new(),
             written_branches: SortedSet::new(),
         };
         for (instruction_index, (location, _)) in ssa.iter().enumerate() {
             bytecode.pop_unused(instruction_index);
-            bytecode.write_bytecode(location);
+            if bytecode.write_bytecode(location) {break;};
         }
-        bytecode.dump_scope();
         bytecode
     }
 
@@ -52,7 +51,7 @@ impl<'a> Bytecode<'a> {
     fn pop_unused(&mut self, instruction_index: usize) {
         loop {
             let top_instruction = match self.running_stack.last() {
-                Some(loc) => if loc.tier == 0 { loc.index } else { return },
+                Some(loc) => if loc.is_local() { loc.index } else { return },
                 None => return
             };
             let last_used = match self.ssa {
@@ -67,8 +66,8 @@ impl<'a> Bytecode<'a> {
         }
     }
 
-    /// Write an operation to bytecode. op indicates the name of the instruction
-    fn write_bytecode(&mut self, op: u32) {
+    /// Write an operation to bytecode. op indicates the name of the instruction. The function returns true if it's the last line
+    fn write_bytecode(&mut self, op: u32) -> bool {
         let instruction = &self.ssa.instructions[&op];
         match instruction {
             Instruction::Argument => self.running_stack.push(Location::local(op)),
@@ -218,14 +217,27 @@ impl<'a> Bytecode<'a> {
                 self.running_stack.pop();
             },
             Instruction::LocalCall(name, args) => {
-                unimplemented!()
-                self.set_state(&[*args]);
                 // Push the IP
+                let start_index = self.bytecode.len();
+                self.bytecode.push(Command::Pip as u8);
+                self.bytecode.push(Command::Push as u8);
+                let replace_index = self.bytecode.len();
+                self.bytecode.extend(0u64.to_le_bytes()); // How much to add
+                self.bytecode.push(Command::Add as u8);
+                self.running_stack.push(Location::ip());
+                // Prepare arguments
+                self.set_state(&[*args]);
+                // Jump to code
                 self.bytecode.push(Command::Jmp as u8);
                 self.labels.push((self.bytecode.len(), Label::Function(name.to_owned())));
                 self.bytecode.extend(0u64.to_le_bytes());
-                self.running_stack.pop();
-                // Handle bringing the return value into memory
+                // Simulate the fact that the function call pops the state, and bring the return value into memory
+                self.running_stack.pop();// Args
+                self.running_stack.pop();// IP
+                self.running_stack.push(Location::local(op)); // Return
+                let opcode_addition = (self.bytecode.len() - start_index - 1) as f64;
+                self.bytecode.splice(replace_index..replace_index+8, opcode_addition.to_le_bytes());
+                self.bytecode.push(Command::Nop as u8);
             },
             Instruction::Theta(branch, _) => if !self.written_branches.contains(branch) {
                 match &self.ssa.branches[*branch] {
@@ -272,31 +284,43 @@ impl<'a> Bytecode<'a> {
                 }
                 self.written_branches.push(*branch);
             },
-            Instruction::Return(location) => {
-                unimplemented!()
-                // Dump scope
-                // Pop the IP and jump.
+            Instruction::Return(return_value) => {
+                self.dump_scope(*return_value);
+
+                // Make sure the IP is on top
+                if !self.running_stack.last().unwrap().is_ip() {
+                    self.bytecode.push(Command::Swp as u8);
+                    let length = self.running_stack.len();
+                    self.running_stack.swap(length-1, length-2);
+                }
+                if !self.running_stack.last().unwrap().is_ip() {
+                    panic!("Stack ran out of control");
+                }
+                self.bytecode.push(Command::Jpop as u8);
+                self.running_stack.pop();
+                return true;
             },
         }
+        false
     }
 
     /// Dump all scope not relevant for the return statement. Op is the operation of the return variable.
-    fn dump_scope(&mut self) {
-        let mut desired_deletions = self.get_local_stack_len() as isize;
+    fn dump_scope(&mut self, return_value: Location) {
+        let mut desired_deletions = self.get_local_stack_len() as isize-2;
         while desired_deletions > 0 {
-            // if let Some(v) = self.ssa.return_variable {
-            //     if *self.running_stack.last().unwrap() == v {
-            //         let n_roll = self.get_local_stack_len();
-            //         if n_roll == 2 {
-            //             self.bytecode.push(Command::Swp as u8);
-            //         } else {
-            //             self.bytecode.push(Command::Push as u8);
-            //             self.bytecode.extend(&(self.get_local_stack_len() as f64).to_le_bytes());
-            //             self.bytecode.push(Command::Roll as u8);
-            //         }
-            //         self.roll(n_roll, 1);
-            //     }
-            // }
+            let top_item = *self.running_stack.last().unwrap();
+            if top_item == return_value || top_item.is_ip() {
+                let n_roll = self.get_local_stack_len();
+                if n_roll == 2 {
+                    self.bytecode.push(Command::Swp as u8);
+                } else {
+                    self.bytecode.push(Command::Push as u8);
+                    self.bytecode.extend(&(self.get_local_stack_len() as f64).to_le_bytes());
+                    self.bytecode.push(Command::Roll as u8);
+                }
+                self.roll(n_roll, 1);
+                continue
+            }
             self.bytecode.push(Command::Pop as u8);
             self.running_stack.pop();
             desired_deletions -= 1;
@@ -323,9 +347,8 @@ impl<'a> Bytecode<'a> {
         };
         for (instruction_index, (location, _)) in ssa.iter().enumerate() {
             bytecode.pop_unused(instruction_index);
-            bytecode.write_bytecode(location);
+            if bytecode.write_bytecode(location) { break; };
         }
-        bytecode.dump_scope();
         bytecode
     }
 

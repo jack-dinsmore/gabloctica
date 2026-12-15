@@ -51,6 +51,9 @@ impl Instruction {
     pub fn is_action(&self) -> bool {
         match &self {
             Instruction::Call(_, _) => true,
+            Instruction::Return(_) => true,
+            Instruction::LocalCall(_, _) => true,
+            Instruction::Argument => true,
             Instruction::Theta(_, identifier) => match identifier {
                 ThetaIdentifier::Action => true,
                 _ => false,
@@ -61,14 +64,14 @@ impl Instruction {
     /// Get the variable type of an instruction's return value
     pub fn typ(&self) -> VariableType {
         match &self {
-            Instruction::LiteralVector(_) | Instruction::St(_, _, _) | Instruction::Stb(_, _) => VariableType::List,
+            Instruction::Argument | Instruction::LiteralVector(_) | Instruction::St(_, _, _) | Instruction::Stb(_, _) => VariableType::List,
             Instruction::Ld(_, _) | Instruction::LiteralFloat(_) | Instruction::Lt(_, _) | Instruction::Gt(_, _) | 
             Instruction::Le(_, _) |  Instruction::Ge(_, _) | Instruction::Eq(_, _) | Instruction::And(_, _) |
             Instruction::Or(_, _) | Instruction::Xor(_, _) | Instruction::Not(_) | Instruction::Add(_, _) | 
             Instruction::Sub(_, _) | Instruction::Mul(_, _) | Instruction::Div(_, _) | Instruction::Neg(_) | 
             Instruction::Pow(_, _) => VariableType::Float,
             Instruction::Return(_) => VariableType::Null,
-            Instruction::Argument | Instruction::Call(_, _) | Instruction::Theta(_, _) | Instruction::LocalCall(_, _) => unreachable!(),
+            Instruction::Call(_, _) | Instruction::Theta(_, _) | Instruction::LocalCall(_, _) => unreachable!(),
         }
     }
     fn get_var_dependencies(&self) -> Vec<Location> {
@@ -102,30 +105,44 @@ pub(super) enum Branch {
 pub(super) struct Location {
     pub tier: u32,
     pub index: u32,
+    ip: bool,
 }
 impl Location {
     pub fn local(index: u32) -> Self {
         Self {
             tier: 0,
-            index
+            index,
+            ip: false,
+        }
+    }
+    pub fn ip() -> Self {
+        Self {
+            tier: 0,
+            index: u32::MAX/2,
+            ip: true,
         }
     }
     /// Convert from local to global
     pub fn graduate(&self) -> Self{
         Self {
             tier: self.tier + 1,
-            index: self.index
+            index: self.index,
+            ip: self.ip,
         }
     }
     /// Convert from global to local
     pub fn demote(&self) -> Self{
         Self {
             tier: self.tier - 1,
-            index: self.index
+            index: self.index,
+            ip: self.ip,
         }
     }
     pub fn is_local(&self) -> bool {
-        self.tier==0
+        (self.tier==0 || self.tier == u32::MAX) && !self.ip
+    }
+    pub fn is_ip(&self) -> bool {
+        self.ip
     }
 }
 impl std::fmt::Debug for Location {

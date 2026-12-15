@@ -9,23 +9,27 @@ pub(crate) struct SsaData {
     pub instructions: FxHashMap<u32, Instruction>,
     pub types: FxHashMap<Location, VariableType>,
     pub declared_variables: FxHashMap<String, Location>,
-    instruction_counter: u32,
-    pub return_type: Option<VariableType>,
     pub branches: Vec<Branch>, // The hash map maps from the local block variable to the main block variable
+    instruction_counter: u32,
+    return_type: VariableType
 }
 impl SsaData {
-    pub fn new(node: &SyntaxNode, arguments: &FxHashMap<String, VariableType>, available_functions: &FxHashMap<String, Function>) -> Result<Self, String> {
+    pub fn new(node: &SyntaxNode, arguments: &FxHashMap<String, VariableType>, available_functions: &FxHashMap<String, Function>, return_type: VariableType) -> Result<Self, String> {
         let mut data = Self {
             instructions: FxHashMap::default(),
             types: FxHashMap::default(),
             declared_variables: FxHashMap::default(),
             instruction_counter: 0,
             branches: Vec::new(),
-            return_type: None,
+            return_type,
         };
-        for (name, typ) in arguments.iter() {
-            let var = data.push_instruction_typ(Instruction::Argument, *typ);
-            data.declared_variables.insert(name.to_owned(), var);
+
+        // Process arguments
+        let arg_array = data.push_instruction(Instruction::Argument);
+        for (i, (name, _typ)) in arguments.iter().enumerate() {
+            let index = data.push_instruction(Instruction::LiteralFloat(i as f64));
+            let arg = data.push_instruction(Instruction::Ld(arg_array, index));
+            data.declared_variables.insert(name.to_owned(), arg);
         }
         data.process_node(node, available_functions)?;
         data.finish()?;
@@ -126,14 +130,13 @@ impl SsaData {
                             }
                             let return_value = self.process_node(&nodes[1], available_functions)?;
                             let return_type = self.types[&return_value];
-                            match &self.return_type {
-                                Some(t) => {
-                                    if *t != return_type {
-                                    return node.raise("The return type of this function is ambiguous");
-                                        
-                                    }
-                                }, 
-                                None => self.return_type = Some(return_type)
+                            match (self.return_type, return_type) {
+                                (VariableType::Float, VariableType::Null) |
+                                (VariableType::Float, VariableType::Float) |
+                                (VariableType::List, VariableType::List) => (),
+                                (VariableType::List, _) => {return node.raise("This function must return a list");}
+                                (VariableType::Float, _) => {return node.raise("This function must return a float");}
+                                (VariableType::Null, _) => {unreachable!();}
                             }
                             match return_type {
                                 VariableType::Null => {
@@ -186,7 +189,7 @@ impl SsaData {
                                 },
                                 None => match available_functions.get(first) {
                                     Some(f) => {
-                                        self.push_instruction_typ(Instruction::LocalCall(f.name.clone(), arg_v), f.return_value)
+                                        self.push_instruction_typ(Instruction::LocalCall(f.name.clone(), arg_v), f.return_type)
                                     },
                                     None => {return node.raise(&format!("Unrecognized function {}", first));},
                                 }
@@ -304,7 +307,7 @@ impl SsaData {
             types,
             instruction_counter: 0,
             branches: Vec::new(),
-            return_type: None,
+            return_type: self.return_type,
         };
         data.process_node(node, available_functions)?;
 
@@ -349,10 +352,13 @@ impl SsaData {
 
         funcs
     }
-
+    
+    // Determine if this function is removable completely    
     fn is_action(&self) -> bool {
-        for intruction in self.instructions.values() {
-            if intruction.is_action() { return true; }
+        for instruction in self.instructions.values() {
+            if let Instruction::Call(_, _) = instruction {
+                return true;
+            }
         }
         false
     }
