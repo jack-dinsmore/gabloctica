@@ -10,7 +10,7 @@ pub(crate) struct SsaData {
     pub types: FxHashMap<Location, VariableType>,
     pub declared_variables: FxHashMap<String, Location>,
     instruction_counter: u32,
-    pub return_variable: Option<Location>,
+    pub return_type: Option<VariableType>,
     pub branches: Vec<Branch>, // The hash map maps from the local block variable to the main block variable
 }
 impl SsaData {
@@ -20,14 +20,16 @@ impl SsaData {
             types: FxHashMap::default(),
             declared_variables: FxHashMap::default(),
             instruction_counter: 0,
-            return_variable: None,
             branches: Vec::new(),
+            return_type: None,
         };
         for (name, typ) in arguments.iter() {
             let var = data.push_instruction_typ(Instruction::Argument, *typ);
             data.declared_variables.insert(name.to_owned(), var);
         }
         data.process_node(node, available_functions)?;
+        data.finish()?;
+
         Ok(data)
     }
 
@@ -116,8 +118,33 @@ impl SsaData {
             // Keyword phrase, function call, or just a bunch of commands
             SyntaxNode::Adjacent(nodes) => {
                 match &nodes[0] {
-                    SyntaxNode::Unclassified(text) => match text.get_inner() {
+                    SyntaxNode::Unclassified(text) => match text.get_inner().as_str() {
                         // There aren't any keywords yet
+                        "return" => {
+                            if nodes.len() != 2 {
+                                return node.raise("Invalid syntax 101");
+                            }
+                            let return_value = self.process_node(&nodes[1], available_functions)?;
+                            let return_type = self.types[&return_value];
+                            match &self.return_type {
+                                Some(t) => {
+                                    if *t != return_type {
+                                    return node.raise("The return type of this function is ambiguous");
+                                        
+                                    }
+                                }, 
+                                None => self.return_type = Some(return_type)
+                            }
+                            match return_type {
+                                VariableType::Null => {
+                                    let return_value = self.push_instruction(Instruction::LiteralFloat(0.));
+                                    self.push_instruction(Instruction::Return(return_value))
+                                },
+                                _ => {
+                                    self.push_instruction(Instruction::Return(return_value))
+                                },
+                            }
+                        },
                         _ => {
                             // Function call
                             if nodes.len() != 2 {
@@ -252,7 +279,6 @@ impl SsaData {
     fn push_instruction(&mut self, instruction: Instruction) -> Location {
         let typ = match &instruction {
             Instruction::Theta(_, v) => match v {
-                ThetaIdentifier::Return => VariableType::List,
                 ThetaIdentifier::Declared(_, global_old, _) => self.types[global_old],
                 ThetaIdentifier::Action => VariableType::Null,
             },
@@ -277,8 +303,8 @@ impl SsaData {
             declared_variables,
             types,
             instruction_counter: 0,
-            return_variable: None,
             branches: Vec::new(),
+            return_type: None,
         };
         data.process_node(node, available_functions)?;
 
@@ -330,6 +356,13 @@ impl SsaData {
         }
         false
     }
+
+    /// Finish the SSA by adding a return statement to the end
+    fn finish(&mut self) -> Result<(), String> {
+        let return_value = self.push_instruction(Instruction::LiteralFloat(0.));
+        self.push_instruction(Instruction::Return(return_value));
+        Ok(())
+    }
 }
 impl std::fmt::Debug for SsaData {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -356,9 +389,6 @@ impl std::fmt::Debug for SsaData {
                     }
                 },
             }
-        }
-        if let Some(v) = self.return_variable {
-            writeln!(f, "RETURN {:?}", v)?;
         }
         write!(f, ")")
     }

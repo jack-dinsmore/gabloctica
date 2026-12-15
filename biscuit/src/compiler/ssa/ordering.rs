@@ -21,7 +21,6 @@ impl Ssa {
         let mut last_used = FxHashMap::default(); // Line K was last used by line V
         for v in desired_variables {
             match v {
-                ThetaIdentifier::Return => {last_used.insert(self.return_variable.unwrap(), u32::MAX);},
                 ThetaIdentifier::Declared(_, _, branch_loc) => {last_used.insert(*branch_loc, u32::MAX);},
                 ThetaIdentifier::Action => (),
             };

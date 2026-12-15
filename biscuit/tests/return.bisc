@@ -1,0 +1,8 @@
+fn hi() {
+    return 1;
+}
+
+fn main() {
+    a = hi();
+    dbg(a);
+}

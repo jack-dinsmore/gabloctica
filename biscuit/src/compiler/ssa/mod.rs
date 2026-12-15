@@ -6,8 +6,6 @@ pub(crate) use ordering::Ssa;
 
 #[derive(Clone, Debug)]
 pub enum ThetaIdentifier {
-    /// The return variable
-    Return,
     /// A previously named variable. The data is the original locaton, and location in branch
     Declared(Location, Location, Location),
     /// An action
@@ -46,11 +44,13 @@ pub enum Instruction {
     Div(Location, Location),
     Neg(Location),
     Pow(Location, Location),
+    Return(Location),
 }
 impl Instruction {
+    /// Return false if an instruction can be removed without changing the program functionality
     pub fn is_action(&self) -> bool {
         match &self {
-            Instruction::Call(_, _) | Instruction::LocalCall(_, _) | Instruction::Stb(_, _) | Instruction::St(_, _, _) => true,
+            Instruction::Call(_, _) => true,
             Instruction::Theta(_, identifier) => match identifier {
                 ThetaIdentifier::Action => true,
                 _ => false,
@@ -58,6 +58,7 @@ impl Instruction {
             _ => false,
         }
     }
+    /// Get the variable type of an instruction's return value
     pub fn typ(&self) -> VariableType {
         match &self {
             Instruction::LiteralVector(_) | Instruction::St(_, _, _) | Instruction::Stb(_, _) => VariableType::List,
@@ -66,15 +67,16 @@ impl Instruction {
             Instruction::Or(_, _) | Instruction::Xor(_, _) | Instruction::Not(_) | Instruction::Add(_, _) | 
             Instruction::Sub(_, _) | Instruction::Mul(_, _) | Instruction::Div(_, _) | Instruction::Neg(_) | 
             Instruction::Pow(_, _) => VariableType::Float,
-            Instruction::LocalCall(_, _) => VariableType::Null,
-            Instruction::Argument | Instruction::Call(_, _) | Instruction::Theta(_, _) => unreachable!(),
+            Instruction::Return(_) => VariableType::Null,
+            Instruction::Argument | Instruction::Call(_, _) | Instruction::Theta(_, _) | Instruction::LocalCall(_, _) => unreachable!(),
         }
     }
     fn get_var_dependencies(&self) -> Vec<Location> {
         match &self {
             Instruction::Argument | Instruction::LiteralVector(_) | Instruction::LiteralFloat(_) => vec![],
             Instruction::Theta(_, _) => unreachable!(),
-            Instruction::Call(_, a) | Instruction::LocalCall(_, a) | Instruction::Not(a) | Instruction::Neg(a) => {
+            Instruction::Call(_, a) | Instruction::LocalCall(_, a) | Instruction::Not(a) | Instruction::Neg(a) |
+            Instruction::Return(a) => {
                 vec![*a]
             },
             Instruction::Ld(a, b) | Instruction::Stb(a, b) | Instruction::Lt(a, b) | Instruction::Gt(a, b) |

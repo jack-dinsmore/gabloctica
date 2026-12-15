@@ -10,22 +10,27 @@ use crate::{Command, compiler::ssa::{Branch, Location, ThetaIdentifier}};
 
 use super::ssa::{Ssa, Instruction};
 
+#[derive(Debug, Clone)]
+enum Label {
+    Local(usize),
+    Function(String),
+}
+
 #[derive(Debug)]
 pub(crate) struct Bytecode<'a> {
     ssa: &'a Ssa,
     bytecode: Vec<u8>,
     running_stack: Vec<Location>,
-    functions: Vec<(usize, String)>,
+    labels: Vec<(usize, Label)>,
     written_branches: SortedSet<usize>,
 }
 impl<'a> Bytecode<'a> {
     pub fn new(ssa: &'a Ssa) -> Self {
-        dbg!(ssa);
         let mut bytecode = Self {
             ssa,
             bytecode: Vec::new(),
             running_stack: Vec::new(),
-            functions: Vec::new(),
+            labels: Vec::new(),
             written_branches: SortedSet::new(),
         };
         for (instruction_index, (location, _)) in ssa.iter().enumerate() {
@@ -213,9 +218,14 @@ impl<'a> Bytecode<'a> {
                 self.running_stack.pop();
             },
             Instruction::LocalCall(name, args) => {
+                unimplemented!()
                 self.set_state(&[*args]);
-                self.functions.push((self.bytecode.len(), name.to_owned()));
+                // Push the IP
+                self.bytecode.push(Command::Jmp as u8);
+                self.labels.push((self.bytecode.len(), Label::Function(name.to_owned())));
+                self.bytecode.extend(0u64.to_le_bytes());
                 self.running_stack.pop();
+                // Handle bringing the return value into memory
             },
             Instruction::Theta(branch, _) => if !self.written_branches.contains(branch) {
                 match &self.ssa.branches[*branch] {
@@ -241,10 +251,10 @@ impl<'a> Bytecode<'a> {
                         };
 
                         // Add the false block
-                        self.bytecode.splice(jz_label..jz_label+8, (self.bytecode.len() as u64).to_le_bytes());
+                        self.labels.push((jz_label, Label::Local(self.bytecode.len())));
                         self.set_state(&all_thetas.iter().map(|(_, old)| *old).collect::<Vec<_>>());
                         if let Some(label) = jmp_label {
-                            self.bytecode.splice(label..label+8, (self.bytecode.len() as u64).to_le_bytes());
+                            self.labels.push((label, Label::Local(self.bytecode.len())));
                         }
                         for i in 0..all_thetas.len() {
                             let index = self.running_stack.len() - 1 - i;
@@ -254,7 +264,7 @@ impl<'a> Bytecode<'a> {
                     Branch::Loop(ssa) => {
                         // Embed the branch code, with branching logic
                         let start = self.bytecode.len() as u64;
-                        let mut code = self.compile_branch_no_return(&ssa);
+                        let mut code = self.compile_branch(&ssa);
                         self.embed_branch(&mut code);
                         self.bytecode.push(Command::Jmp as u8);
                         self.bytecode.extend(start.to_le_bytes());
@@ -262,30 +272,33 @@ impl<'a> Bytecode<'a> {
                 }
                 self.written_branches.push(*branch);
             },
+            Instruction::Return(location) => {
+                unimplemented!()
+                // Dump scope
+                // Pop the IP and jump.
+            },
         }
     }
 
     /// Dump all scope not relevant for the return statement. Op is the operation of the return variable.
     fn dump_scope(&mut self) {
-        let n_return_variable = match self.ssa.return_variable {
-            Some(_) => 1,
-            None => 0,
-        };
-        let mut desired_deletions = (self.get_local_stack_len() - n_return_variable) as isize;
+        let mut desired_deletions = self.get_local_stack_len() as isize;
         while desired_deletions > 0 {
-            if let Some(v) = self.ssa.return_variable {
-                if *self.running_stack.last().unwrap() == v {
-                    let n_roll = self.get_local_stack_len();
-                    if n_roll == 2 {
-                        self.bytecode.push(Command::Swp as u8);
-                    } else {
-                        self.bytecode.push(Command::Push as u8);
-                        self.bytecode.extend(&(self.get_local_stack_len() as f64).to_le_bytes());
-                        self.bytecode.push(Command::Roll as u8);
-                    }
-                    self.roll(n_roll, 1);
-                }
-            }
+            // if let Some(v) = self.ssa.return_variable {
+            //     if *self.running_stack.last().unwrap() == v {
+            //         let n_roll = self.get_local_stack_len();
+            //         if n_roll == 2 {
+            //             self.bytecode.push(Command::Swp as u8);
+            //         } else {
+            //             self.bytecode.push(Command::Push as u8);
+            //             self.bytecode.extend(&(self.get_local_stack_len() as f64).to_le_bytes());
+            //             self.bytecode.push(Command::Roll as u8);
+            //         }
+            //         self.roll(n_roll, 1);
+            //     }
+            // }
+            self.bytecode.push(Command::Pop as u8);
+            self.running_stack.pop();
             desired_deletions -= 1;
         }
     }
@@ -299,29 +312,20 @@ impl<'a> Bytecode<'a> {
         local
     }
 
-    fn compile_branch_no_return(&self, ssa: &'a Ssa) -> Bytecode<'a> {
-        if ssa.return_variable.is_some() {
-            panic!("Called compile_branch_no_return for an SSA that does return");
-        }
-        self.compile_branch(ssa) // The operation index doesn't matters
-    }
-
     fn compile_branch(&self, ssa: &'a Ssa) -> Bytecode<'a> {
         // Compile the bytecode
         let mut bytecode = Self {
             ssa,
             bytecode: Vec::new(),
             running_stack: self.running_stack.iter().map(|l| l.graduate()).collect(),
-            functions: Vec::new(),
+            labels: Vec::new(),
             written_branches: SortedSet::new(),
         };
         for (instruction_index, (location, _)) in ssa.iter().enumerate() {
             bytecode.pop_unused(instruction_index);
             bytecode.write_bytecode(location);
         }
-        bytecode.bytecode.push(Command::Nop as u8); // TODO
         bytecode.dump_scope();
-        bytecode.bytecode.push(Command::Nop as u8); // TODO
         bytecode
     }
 
@@ -341,18 +345,18 @@ impl<'a> Bytecode<'a> {
     fn embed_branch(&mut self, bytecode: &mut Bytecode) {
         let offset = self.bytecode.len();
         self.bytecode.append(&mut bytecode.bytecode);
-        for (call_pos, name) in &bytecode.functions {
-            self.functions.push((call_pos + offset, name.to_owned()));
+        for (call_pos, label) in &bytecode.labels {
+            self.labels.push((call_pos + offset, label.clone()));
         }
     }
 
-    pub fn replace_calls(&mut self, locations: &FxHashMap<String, usize>) {
-        for (pos, name) in &self.functions {
-            let location_bytes = (locations[name] as u32).to_le_bytes();
-            self.bytecode[pos + 0] = location_bytes[0];
-            self.bytecode[pos + 1] = location_bytes[1];
-            self.bytecode[pos + 2] = location_bytes[2];
-            self.bytecode[pos + 3] = location_bytes[3];
+    pub fn replace_labels(&mut self, locations: &FxHashMap<String, usize>, local_offset: usize) {
+        for (loc, label) in self.labels.drain(..) {
+            let pos = match label {
+                Label::Local(i) => local_offset + i,
+                Label::Function(name) => locations[&name],
+            } as u64;
+            self.bytecode.splice(loc..loc+8, pos.to_le_bytes());
         }
     }
 
@@ -429,10 +433,7 @@ impl<'a> Bytecode<'a> {
         let mut names = Vec::new();
         for var in &self.running_stack {
             let theta_var = if var.is_local() {
-                match self.ssa.return_variable {
-                    Some(v) => if *var == v { None } else { Some(*var) },
-                    None => { Some(*var) },
-                }
+                Some(*var)
             } else {
                 None
             };
