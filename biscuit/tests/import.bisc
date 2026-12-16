@@ -1,0 +1,5 @@
+#include "loop.bisc"
+
+fn main() {
+    dbg(1);
+}

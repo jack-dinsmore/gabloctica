@@ -132,11 +132,8 @@ impl Compiler {
                     let function = Function::new(&header, &node_end)?;
                     functions.insert(function.name.to_owned(), function);
                 },
-                SyntaxNode::List(_, syntax_node) => {
-                    match &**syntax_node {
-                        SyntaxNode::Adjacent(syntax_nodes) => constants.append(&mut syntax_nodes.clone()),
-                        _ => return syntax_node.raise("Invalid syntax 7"),
-                    }
+                SyntaxNode::List(_, syntax_nodes) => {
+                    constants.append(&mut syntax_nodes.clone());
                 },
                 _ => return entry.raise("All code outside functions must be pragmas or function definitions"),
             }

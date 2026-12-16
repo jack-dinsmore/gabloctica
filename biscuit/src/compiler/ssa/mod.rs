@@ -23,15 +23,15 @@ pub enum Instruction {
     /// Branch index, variable theta name
     Theta(usize, ThetaIdentifier),
 
-    Ld(Location, Location), // Get index B f vector A
-    St(Location, Location, Location), // Store C in index B of vector A 
-    Stb(Location, Location), // Store C in back of vector A 
+    Load(Location, Location), // Get index B f vector A
+    Store(Location, Location, Location), // Store C in index B of vector A 
+    StoreBack(Location, Location), // Store C in back of vector A 
     
-    Lt(Location, Location),
-    Gt(Location, Location),
-    Le(Location, Location), 
-    Ge(Location, Location), 
-    Eq(Location, Location),
+    LessThan(Location, Location),
+    GreaterThan(Location, Location),
+    Less(Location, Location), 
+    Greater(Location, Location), 
+    Equal(Location, Location),
     
     And(Location, Location),
     Or(Location, Location),
@@ -39,11 +39,11 @@ pub enum Instruction {
     Not(Location),
 
     Add(Location, Location),
-    Sub(Location, Location),
-    Mul(Location, Location),
-    Div(Location, Location),
-    Neg(Location),
-    Pow(Location, Location),
+    Subract(Location, Location),
+    Multiply(Location, Location),
+    Divide(Location, Location),
+    Negative(Location),
+    Power(Location, Location),
     Return(Location),
 }
 impl Instruction {
@@ -64,12 +64,12 @@ impl Instruction {
     /// Get the variable type of an instruction's return value
     pub fn typ(&self) -> VariableType {
         match &self {
-            Instruction::Argument | Instruction::LiteralVector(_) | Instruction::St(_, _, _) | Instruction::Stb(_, _) => VariableType::List,
-            Instruction::Ld(_, _) | Instruction::LiteralFloat(_) | Instruction::Lt(_, _) | Instruction::Gt(_, _) | 
-            Instruction::Le(_, _) |  Instruction::Ge(_, _) | Instruction::Eq(_, _) | Instruction::And(_, _) |
+            Instruction::Argument | Instruction::LiteralVector(_) | Instruction::Store(_, _, _) | Instruction::StoreBack(_, _) => VariableType::List,
+            Instruction::Load(_, _) | Instruction::LiteralFloat(_) | Instruction::LessThan(_, _) | Instruction::GreaterThan(_, _) | 
+            Instruction::Less(_, _) |  Instruction::Greater(_, _) | Instruction::Equal(_, _) | Instruction::And(_, _) |
             Instruction::Or(_, _) | Instruction::Xor(_, _) | Instruction::Not(_) | Instruction::Add(_, _) | 
-            Instruction::Sub(_, _) | Instruction::Mul(_, _) | Instruction::Div(_, _) | Instruction::Neg(_) | 
-            Instruction::Pow(_, _) => VariableType::Float,
+            Instruction::Subract(_, _) | Instruction::Multiply(_, _) | Instruction::Divide(_, _) | Instruction::Negative(_) | 
+            Instruction::Power(_, _) => VariableType::Float,
             Instruction::Return(_) => VariableType::Null,
             Instruction::Call(_, _) | Instruction::Theta(_, _) | Instruction::LocalCall(_, _) => unreachable!(),
         }
@@ -78,17 +78,17 @@ impl Instruction {
         match &self {
             Instruction::Argument | Instruction::LiteralVector(_) | Instruction::LiteralFloat(_) => vec![],
             Instruction::Theta(_, _) => unreachable!(),
-            Instruction::Call(_, a) | Instruction::LocalCall(_, a) | Instruction::Not(a) | Instruction::Neg(a) |
+            Instruction::Call(_, a) | Instruction::LocalCall(_, a) | Instruction::Not(a) | Instruction::Negative(a) |
             Instruction::Return(a) => {
                 vec![*a]
             },
-            Instruction::Ld(a, b) | Instruction::Stb(a, b) | Instruction::Lt(a, b) | Instruction::Gt(a, b) |
-            Instruction::Le(a, b) | Instruction::Ge(a, b) | Instruction::Eq(a, b) | Instruction::And(a, b) |
-            Instruction::Or(a, b) | Instruction::Xor(a, b) | Instruction::Add(a, b) | Instruction::Sub(a, b) |
-            Instruction::Mul(a, b) | Instruction::Div(a, b) | Instruction::Pow(a, b) => {
+            Instruction::Load(a, b) | Instruction::StoreBack(a, b) | Instruction::LessThan(a, b) | Instruction::GreaterThan(a, b) |
+            Instruction::Less(a, b) | Instruction::Greater(a, b) | Instruction::Equal(a, b) | Instruction::And(a, b) |
+            Instruction::Or(a, b) | Instruction::Xor(a, b) | Instruction::Add(a, b) | Instruction::Subract(a, b) |
+            Instruction::Multiply(a, b) | Instruction::Divide(a, b) | Instruction::Power(a, b) => {
                 vec![*a, *b]
             },
-            Instruction::St(a, b, c) => {
+            Instruction::Store(a, b, c) => {
                 vec![*a, *b, *c]
             },
         }

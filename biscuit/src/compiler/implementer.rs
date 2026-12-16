@@ -92,63 +92,63 @@ impl<'a> Bytecode<'a> {
                 self.running_stack.pop();
                 self.running_stack.push(Location::local(op));
             },
-            Instruction::Pow(op1, op2) => {
+            Instruction::Power(op1, op2) => {
                 self.set_state(&[*op1, *op2]);
                 self.bytecode.push(Command::Pow as u8);
                 self.running_stack.pop();
                 self.running_stack.pop();
                 self.running_stack.push(Location::local(op));
             },
-            Instruction::Div(op1, op2) => {
+            Instruction::Divide(op1, op2) => {
                 self.set_state(&[*op1, *op2]);
                 self.bytecode.push(Command::Div as u8);
                 self.running_stack.pop();
                 self.running_stack.pop();
                 self.running_stack.push(Location::local(op));
             },
-            Instruction::Mul(op1, op2) => {
+            Instruction::Multiply(op1, op2) => {
                 self.set_state(&[*op1, *op2]);
                 self.bytecode.push(Command::Mul as u8);
                 self.running_stack.pop();
                 self.running_stack.pop();
                 self.running_stack.push(Location::local(op));
             },
-            Instruction::Sub(op1, op2) => {
+            Instruction::Subract(op1, op2) => {
                 self.set_state(&[*op1, *op2]);
                 self.bytecode.push(Command::Sub as u8);
                 self.running_stack.pop();
                 self.running_stack.pop();
                 self.running_stack.push(Location::local(op));
             },
-            Instruction::Lt(op1, op2) => {
+            Instruction::LessThan(op1, op2) => {
                 self.set_state(&[*op1, *op2]);
                 self.bytecode.push(Command::Lt as u8);
                 self.running_stack.pop();
                 self.running_stack.pop();
                 self.running_stack.push(Location::local(op));
             },
-            Instruction::Gt(op1, op2) => {
+            Instruction::GreaterThan(op1, op2) => {
                 self.set_state(&[*op1, *op2]);
                 self.bytecode.push(Command::Gt as u8);
                 self.running_stack.pop();
                 self.running_stack.pop();
                 self.running_stack.push(Location::local(op));
             },
-            Instruction::Le(op1, op2) => {
+            Instruction::Less(op1, op2) => {
                 self.set_state(&[*op1, *op2]);
                 self.bytecode.push(Command::Le as u8);
                 self.running_stack.pop();
                 self.running_stack.pop();
                 self.running_stack.push(Location::local(op));
             },
-            Instruction::Ge(op1, op2) => {
+            Instruction::Greater(op1, op2) => {
                 self.set_state(&[*op1, *op2]);
                 self.bytecode.push(Command::Ge as u8);
                 self.running_stack.pop();
                 self.running_stack.pop();
                 self.running_stack.push(Location::local(op));
             },
-            Instruction::Eq(op1, op2) => {
+            Instruction::Equal(op1, op2) => {
                 self.set_state(&[*op1, *op2]);
                 self.bytecode.push(Command::Eq as u8);
                 self.running_stack.pop();
@@ -182,20 +182,19 @@ impl<'a> Bytecode<'a> {
                 self.running_stack.pop();
                 self.running_stack.push(Location::local(op));
             },
-            Instruction::Neg(a) => {
+            Instruction::Negative(a) => {
                 self.set_state(&[*a]);
                 self.bytecode.push(Command::Not as u8);
                 self.running_stack.pop();
                 self.running_stack.push(Location::local(op));
             },
-            Instruction::Ld(adr, idx) => {
+            Instruction::Load(adr, idx) => {
                 self.set_state(&[*idx, *adr]);
                 self.bytecode.push(Command::Ld as u8);
-                self.running_stack.pop();
-                self.running_stack.pop();
+                self.running_stack.pop(); // Pop the index. Note that the addr remains in place
                 self.running_stack.push(Location::local(op));
             },
-            Instruction::St(adr, idx, val) => {
+            Instruction::Store(adr, idx, val) => {
                 self.set_state(&[*idx, *val, *adr]);
                 self.bytecode.push(Command::St as u8);
                 self.running_stack.pop();
@@ -203,7 +202,7 @@ impl<'a> Bytecode<'a> {
                 self.running_stack.pop();
                 self.running_stack.push(Location::local(op));
             },
-            Instruction::Stb(adr, val) => {
+            Instruction::StoreBack(adr, val) => {
                 self.set_state(&[*val, *adr]);
                 self.bytecode.push(Command::Stb as u8);
                 self.running_stack.pop();
@@ -211,6 +210,8 @@ impl<'a> Bytecode<'a> {
                 self.running_stack.push(Location::local(op));
             },
             Instruction::Call(func, arg) => {
+                self.bytecode.push(Command::Nop as u8);
+                dbg!(&self.running_stack);
                 self.set_state(&[*arg]);
                 self.bytecode.push(Command::Call as u8);
                 self.bytecode.push(*func);
@@ -285,7 +286,7 @@ impl<'a> Bytecode<'a> {
                 self.written_branches.push(*branch);
             },
             Instruction::Return(return_value) => {
-                self.dump_scope(*return_value);
+                self.dump_scope(Some(*return_value));
 
                 // Make sure the IP is on top
                 if !self.running_stack.last().unwrap().is_ip() {
@@ -305,11 +306,22 @@ impl<'a> Bytecode<'a> {
     }
 
     /// Dump all scope not relevant for the return statement. Op is the operation of the return variable.
-    fn dump_scope(&mut self, return_value: Location) {
-        let mut desired_deletions = self.get_local_stack_len() as isize-2;
+    fn dump_scope(&mut self, return_value: Option<Location>) {
+        let mut desired_deletions = self.get_local_stack_len() as isize;
+        if return_value.is_some() {
+            desired_deletions -= 1;
+        }
         while desired_deletions > 0 {
             let top_item = *self.running_stack.last().unwrap();
-            if top_item == return_value || top_item.is_ip() {
+
+            let mut preserve = top_item.is_ip();
+            if let Some(loc) = return_value {
+                if top_item == loc {
+                    preserve = true;
+                }
+            }
+
+            if preserve {
                 let n_roll = self.get_local_stack_len();
                 if n_roll == 2 {
                     self.bytecode.push(Command::Swp as u8);
@@ -349,6 +361,7 @@ impl<'a> Bytecode<'a> {
             bytecode.pop_unused(instruction_index);
             if bytecode.write_bytecode(location) { break; };
         }
+        bytecode.dump_scope(None);
         bytecode
     }
 

@@ -45,7 +45,7 @@ pub enum SyntaxNode {
     Number(Token<f64>),
     Adjacent(Vec<SyntaxNode>),
     Parenthesis(&'static str, Box<SyntaxNode>),
-    List(&'static str, Box<SyntaxNode>),
+    List(&'static str, Vec<SyntaxNode>),
     Binop(&'static str, Box<SyntaxNode>, Box<SyntaxNode>),
     Unop(&'static str, Box<SyntaxNode>),
     Block(Box<SyntaxNode>, Box<SyntaxNode>),
@@ -73,6 +73,7 @@ impl SyntaxNode {
         self.reduce_number();
         self.reduce_singletons();
         self.reduce_ifs()?;
+        dbg!(self);
         Ok(())
     }
 
@@ -243,18 +244,31 @@ impl SyntaxNode {
     fn reduce_list(&mut self, symbol: &'static str) -> Result<(), String> {
         match self {
             SyntaxNode::Adjacent(nodes) => {
-                let mut start_index = 0;
+                let mut list = Vec::new();
                 let mut i = 0;
                 while i < nodes.len() {
-                    match &nodes[i] {
-                        SyntaxNode::Unclassified(t) => if t == symbol {
-                            let line = SyntaxNode::Adjacent(nodes[start_index..i].to_vec());
-                            nodes.splice(start_index..=i, [line]);
-                            start_index += 1;
-                            i = start_index;
-                        },
-                        _ => i += 1
-                    };
+                    if let SyntaxNode::Unclassified(t) = &nodes[i] && t == symbol {
+                        if i == 0 {
+                        } else if i == 1 {
+                            list.push(nodes.remove(0));
+                        } else {
+                            list.push(SyntaxNode::Adjacent(nodes.drain(0..i).collect::<Vec<_>>()));
+                        }
+                        nodes.remove(0); // Remove the separator
+                        i = 0;
+                    } else {
+                        nodes[i].reduce_list(symbol)?;
+                        i += 1;
+                    }
+                }
+                if !list.is_empty() {
+                    if nodes.len() == 0 {
+                    } else if nodes.len() == 1 {
+                        list.push(nodes.remove(0));
+                    } else {
+                        list.push(SyntaxNode::Adjacent(nodes.drain(..).collect::<Vec<_>>()));
+                    }
+                    *self = SyntaxNode::List(symbol, list);
                 }
             }
             SyntaxNode::Parenthesis(_, n) => {
@@ -264,7 +278,17 @@ impl SyntaxNode {
                 n1.reduce_list(symbol)?;
                 n2.reduce_list(symbol)?;
             },
-            _ => unreachable!()
+            SyntaxNode::Unclassified(_) | SyntaxNode::Number(_)=> (),
+            SyntaxNode::List(_, nodes) | SyntaxNode::IfChain(nodes) => {
+                for node in nodes {
+                    node.reduce_list(symbol)?;
+                }
+            },
+            SyntaxNode::Binop(_, node, node1) => {
+                node.reduce_list(symbol)?;
+                node1.reduce_list(symbol)?;
+            },
+            SyntaxNode::Unop(_, node) => { node.reduce_list(symbol)?; }
         };
         Ok(())
     }
@@ -297,7 +321,12 @@ impl SyntaxNode {
                     i += 1;
                 }
             }
-            SyntaxNode::Parenthesis(_, n) | SyntaxNode::List(_, n) => {
+            SyntaxNode::List(_, nodes) => {
+                for n in nodes {
+                    n.reduce_total_binop(symbols)?;
+                }
+            }
+            SyntaxNode::Parenthesis(_, n) => {
                 n.reduce_total_binop(symbols)?;
             },
             SyntaxNode::Binop(_, n1, n2) | SyntaxNode::Block(n1, n2) => {
@@ -337,7 +366,12 @@ impl SyntaxNode {
                     i += 1;
                 }
             }
-            SyntaxNode::Parenthesis(_, n) | SyntaxNode::List(_, n) => {
+            SyntaxNode::List(_, nodes) => {
+                for n in nodes {
+                    n.reduce_binop(symbols)?;
+                }
+            }
+            SyntaxNode::Parenthesis(_, n) => {
                 n.reduce_binop(symbols)?;
             },
             SyntaxNode::Binop(_, n1, n2) | SyntaxNode::Block(n1, n2) => {
@@ -375,7 +409,12 @@ impl SyntaxNode {
                     i += 1;
                 }
             }
-            SyntaxNode::Parenthesis(_, n) | SyntaxNode::List(_, n) | SyntaxNode::Unop(_, n) => {
+            SyntaxNode::List(_, nodes) => {
+                for n in nodes {
+                    n.reduce_unop(symbols)?;
+                }
+            }
+            SyntaxNode::Parenthesis(_, n) | SyntaxNode::Unop(_, n) => {
                 n.reduce_unop(symbols)?;
             },
             SyntaxNode::Binop(_, n1, n2) | SyntaxNode::Block(n1, n2) => {
@@ -390,12 +429,12 @@ impl SyntaxNode {
 
     fn reduce_number(&mut self) {
         match self {
-            SyntaxNode::Adjacent(nodes) => {
+            SyntaxNode::Adjacent(nodes) | SyntaxNode::List(_, nodes) => {
                 for node in nodes {
                     node.reduce_number();
                 }
             }
-            SyntaxNode::Parenthesis(_, n) | SyntaxNode::List(_, n) | SyntaxNode::Unop(_, n) => {
+            SyntaxNode::Parenthesis(_, n) | SyntaxNode::Unop(_, n) => {
                 n.reduce_number();
             },
             SyntaxNode::Binop(_, n1, n2) | SyntaxNode::Block(n1, n2) => {
@@ -430,7 +469,12 @@ impl SyntaxNode {
                     }
                 }
             }
-            SyntaxNode::Parenthesis(_, n) | SyntaxNode::List(_, n) | SyntaxNode::Unop(_, n) => {
+            SyntaxNode::List(_, nodes) => {
+                for n in nodes {
+                    n.reduce_singletons();
+                }
+            }
+            SyntaxNode::Parenthesis(_, n) | SyntaxNode::Unop(_, n) => {
                 n.reduce_singletons();
             },
             SyntaxNode::Binop(_, n1, n2) | SyntaxNode::Block(n1, n2) => {
@@ -520,7 +564,7 @@ impl SyntaxNode {
         match self {
             Unclassified(token) => Some(token.raise(message)),
             SyntaxNode::Number(token) => Some(token.raise(message)),
-            SyntaxNode::Adjacent(syntax_nodes) => match syntax_nodes.first() {
+            SyntaxNode::Adjacent(syntax_nodes) | SyntaxNode::List(_, syntax_nodes) => match syntax_nodes.first() {
                 Some(n) => n.internal_raise(message),
                 None => None,
             },
@@ -528,7 +572,7 @@ impl SyntaxNode {
                 Some(n) => n.internal_raise(message),
                 None => None,
             },
-            SyntaxNode::Parenthesis(_, n) | SyntaxNode::List(_, n) | SyntaxNode::Unop(_, n) => n.internal_raise(message),
+            SyntaxNode::Parenthesis(_, n) | SyntaxNode::Unop(_, n) => n.internal_raise(message),
             SyntaxNode::Binop(_, n1, n2) | SyntaxNode::Block(n1, n2) => {
                 match n1.internal_raise(message) {
                     Some(t) => Some(t),

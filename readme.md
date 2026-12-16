@@ -1,6 +1,5 @@
 # Todo
 
-* Finish return variables in biscuit
 * Finish testing array creation and indexing in biscuit
 * Write biscuit code to fire engines
 * Write thrust balancing code

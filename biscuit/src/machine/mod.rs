@@ -210,8 +210,10 @@ impl Machine {
                 Command::Pick => {
                     let index = self.stack.pop().ok_or(MachineError::Stack)?;
                     let index = (index.round() as u32) as usize;
-                    let b = self.stack.iter().nth(self.stack.len() - index - 1).ok_or(MachineError::Stack)?;
-                    self.stack.push(*b);
+                    if index > self.stack.len() - 1 {
+                        return Err(MachineError::Stack)
+                    }
+                    self.stack.push(self.stack[self.stack.len() - index - 1]);
                 },
                 Command::Alc => {
                     self.stack.push(self.memory.allocate() as f64)

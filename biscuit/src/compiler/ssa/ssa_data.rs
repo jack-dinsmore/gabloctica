@@ -28,7 +28,7 @@ impl SsaData {
         let arg_array = data.push_instruction(Instruction::Argument);
         for (i, (name, _typ)) in arguments.iter().enumerate() {
             let index = data.push_instruction(Instruction::LiteralFloat(i as f64));
-            let arg = data.push_instruction(Instruction::Ld(arg_array, index));
+            let arg = data.push_instruction(Instruction::Load(arg_array, index));
             data.declared_variables.insert(name.to_owned(), arg);
         }
         data.process_node(node, available_functions)?;
@@ -149,50 +149,58 @@ impl SsaData {
                             }
                         },
                         _ => {
-                            // Function call
+                            // Function call or index
                             if nodes.len() != 2 {
                                 return node.raise("Invalid syntax 18");
                             }
-                            let arguments = match &nodes[1] {
-                                SyntaxNode::Parenthesis("(", token) => token,
-                                _ => {return node.raise("Invalid function call 1");}
-                            };
-                            let arguments: &[SyntaxNode] = match &**arguments {
-                                SyntaxNode::List(",", nodes) => {
-                                    match &**nodes {
-                                        SyntaxNode::Adjacent(tokens) => tokens,
-                                        _ => {return node.raise("Invalid function call 4");}
+                            match &nodes[1] {
+                                SyntaxNode::Parenthesis("(", arguments) => {
+                                    // Function call
+                                    let arguments: &[SyntaxNode] = match &**arguments {
+                                        SyntaxNode::List(",", nodes) => {
+                                            nodes
+                                        },
+                                        SyntaxNode::Adjacent(tokens) => if tokens.is_empty() {
+                                            // There were no arguments
+                                            &[]
+                                        } else {
+                                            // There was a single argument
+                                            std::slice::from_ref(arguments)
+                                        },
+                                        _ => {
+                                            // There was a single argument
+                                            std::slice::from_ref(arguments)
+                                        }
+                                    };
+
+                                    // Set up argument vector
+                                    let mut arg_v = self.push_instruction(Instruction::LiteralVector(Vec::new()));
+                                    for argument in arguments {
+                                        let node = self.process_node(argument, available_functions)?;
+                                        arg_v = self.push_instruction(Instruction::StoreBack(arg_v, node));
+                                    }
+                                    
+                                    // Call the function
+                                    let first = text.get_inner();
+                                    match FUNCTION_MAP_LOWER.get(first) {
+                                        Some(f) => {
+                                            let typ = f.return_type();
+                                            self.push_instruction_typ(Instruction::Call(*f as u8, arg_v), typ)
+                                        },
+                                        None => match available_functions.get(first) {
+                                            Some(f) => {
+                                                self.push_instruction_typ(Instruction::LocalCall(f.name.clone(), arg_v), f.return_type)
+                                            },
+                                            None => {return node.raise(&format!("Unrecognized function {}", first));},
+                                        }
                                     }
                                 },
-                                SyntaxNode::Adjacent(tokens) => if tokens.is_empty() {
-                                    // There were no arguments
-                                    &[]
-                                } else {
-                                    return node.raise("Invalid function call 2");
+                                SyntaxNode::Parenthesis("[", index) => {
+                                    let vec = self.process_node(&nodes[0], available_functions)?;
+                                    let index = self.process_node(index, available_functions)?;
+                                    self.push_instruction(Instruction::Load(vec, index))
                                 },
-                                _ => {
-                                    // There was a single argument
-                                    std::slice::from_ref(arguments)
-                                }
-                            };
-                            let mut arg_v = self.push_instruction(Instruction::LiteralVector(Vec::new()));
-                            for argument in arguments {
-                                let node = self.process_node(argument, available_functions)?;
-                                arg_v = self.push_instruction(Instruction::Stb(arg_v, node));
-                            }
-                            
-                            let first = text.get_inner();
-                            match FUNCTION_MAP_LOWER.get(first) {
-                                Some(f) => {
-                                    let typ = f.return_type();
-                                    self.push_instruction_typ(Instruction::Call(*f as u8, arg_v), typ)
-                                },
-                                None => match available_functions.get(first) {
-                                    Some(f) => {
-                                        self.push_instruction_typ(Instruction::LocalCall(f.name.clone(), arg_v), f.return_type)
-                                    },
-                                    None => {return node.raise(&format!("Unrecognized function {}", first));},
-                                }
+                                _ => {return node.raise("Invalid function call 1");}
                             }
                         },
                     },
@@ -243,19 +251,19 @@ impl SsaData {
                         // Handle not assignment operators
                         let a_var = self.process_node(a, available_functions)?;
                         match *op {
-                            ">" => self.push_instruction(Instruction::Gt(a_var, b_var)),
-                            "<" => self.push_instruction(Instruction::Lt(a_var, b_var)),
-                            ">=" => self.push_instruction(Instruction::Ge(a_var, b_var)),
-                            "<=" => self.push_instruction(Instruction::Le(a_var, b_var)),
-                            "==" => self.push_instruction(Instruction::Eq(a_var, b_var)),
+                            ">" => self.push_instruction(Instruction::GreaterThan(a_var, b_var)),
+                            "<" => self.push_instruction(Instruction::LessThan(a_var, b_var)),
+                            ">=" => self.push_instruction(Instruction::Greater(a_var, b_var)),
+                            "<=" => self.push_instruction(Instruction::Less(a_var, b_var)),
+                            "==" => self.push_instruction(Instruction::Equal(a_var, b_var)),
                             "&&" => self.push_instruction(Instruction::And(a_var, b_var)),
                             "||" => self.push_instruction(Instruction::Or(a_var, b_var)),
                             "^" => self.push_instruction(Instruction::Xor(a_var, b_var)),
                             "+" => self.push_instruction(Instruction::Add(a_var, b_var)),
-                            "-" => self.push_instruction(Instruction::Sub(a_var, b_var)),
-                            "*" => self.push_instruction(Instruction::Mul(a_var, b_var)),
-                            "/" => self.push_instruction(Instruction::Div(a_var, b_var)),
-                            "**" => self.push_instruction(Instruction::Pow(a_var, b_var)),
+                            "-" => self.push_instruction(Instruction::Subract(a_var, b_var)),
+                            "*" => self.push_instruction(Instruction::Multiply(a_var, b_var)),
+                            "/" => self.push_instruction(Instruction::Divide(a_var, b_var)),
+                            "**" => self.push_instruction(Instruction::Power(a_var, b_var)),
                             _ => {return node.raise(&format!("Unrecognized binary operation {}", op));},
                         }
                     }
@@ -266,7 +274,7 @@ impl SsaData {
                 let a_var = self.process_node(a, available_functions)?;
                 match *op {
                     "!" => self.push_instruction(Instruction::Not(a_var)),
-                    "-" => self.push_instruction(Instruction::Neg(a_var)),
+                    "-" => self.push_instruction(Instruction::Negative(a_var)),
                     _ => {return a.raise(&format!("Unrecognized unary operation {}", op));},
                 }
             },
@@ -274,7 +282,36 @@ impl SsaData {
             SyntaxNode::Number(t) => {
                 self.push_instruction(Instruction::LiteralFloat(*t.get_inner()))
             },
-            SyntaxNode::Parenthesis(_, _) => { return node.raise("Lines cannot start with a parenthesis"); },
+            SyntaxNode::Parenthesis(c, node) => {
+                match *c {
+                    "[" => {
+                        if let SyntaxNode::List(",", nodes) = &**node {
+                            let mut dynamic_entries = Vec::new();
+                            let mut literal = Vec::new();
+                            for node in nodes {
+                                match node {
+                                    SyntaxNode::Number(token) => {
+                                        literal.push(*token.get_inner());
+                                    },
+                                    _ => {
+                                        dynamic_entries.push((literal.len(), self.process_node(node, available_functions)?));
+                                        literal.push(0.);
+                                    }
+                                }
+                            }
+                            let mut vec = self.push_instruction(Instruction::LiteralVector(literal));
+                            for (index, entry) in dynamic_entries {
+                                let index = self.push_instruction(Instruction::LiteralFloat(index as f64));
+                                vec = self.push_instruction(Instruction::Store(vec, index, entry));
+                            }
+                            vec
+                        } else {
+                            return node.raise("Brackets must contain a list");
+                        }
+                    },
+                    _ => {return node.raise(&format!("Lines cannot start with {}", c));}
+                }
+            },
             SyntaxNode::List(_, _) => { return node.raise("Lines cannot start with a list"); },
         })
     }

@@ -56,7 +56,7 @@ pub enum Command {
     Rolr,
 
     Alc,        // Allocate new vector and push the vector index
-    Ld,         // Push the index N of vector T
+    Ld,         // Push the index T of vector N
     St,         // Store T in index NN of vector N
     Stb,        // Store T at back of vector N
     Drop,        // Drop a vector
