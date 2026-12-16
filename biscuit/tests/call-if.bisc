@@ -1,0 +1,9 @@
+fn check() {
+    return true;
+}
+
+fn main() {
+    if check() {
+        dbg(10);
+    }
+}

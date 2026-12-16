@@ -10,11 +10,12 @@ pub(crate) struct SsaData {
     pub types: FxHashMap<Location, VariableType>,
     pub declared_variables: FxHashMap<String, Location>,
     pub branches: Vec<Branch>, // The hash map maps from the local block variable to the main block variable
+    pub if_variable: Option<Location>,
     instruction_counter: u32,
     return_type: VariableType
 }
 impl SsaData {
-    pub fn new(node: &SyntaxNode, arguments: &FxHashMap<String, VariableType>, available_functions: &FxHashMap<String, Function>, return_type: VariableType) -> Result<Self, String> {
+    pub fn new(head: &SyntaxNode, arguments: &FxHashMap<String, VariableType>, available_functions: &FxHashMap<String, Function>, return_type: VariableType) -> Result<Self, String> {
         let mut data = Self {
             instructions: FxHashMap::default(),
             types: FxHashMap::default(),
@@ -22,6 +23,7 @@ impl SsaData {
             instruction_counter: 0,
             branches: Vec::new(),
             return_type,
+            if_variable: None
         };
 
         // Process arguments
@@ -31,20 +33,18 @@ impl SsaData {
             let arg = data.push_instruction(Instruction::Load(arg_array, index));
             data.declared_variables.insert(name.to_owned(), arg);
         }
-        data.process_node(node, available_functions)?;
-        data.finish()?;
 
+        data.process_node(head, available_functions)?;
+        data.finish()?;
         Ok(data)
     }
 
     /// Add a node to the SSA
     fn process_node(&mut self, node: &SyntaxNode, available_functions: &FxHashMap<String, Function>) -> Result<Location, String> {
         Ok(match node {
-            // Non-if statement block
             SyntaxNode::Block(header, body) => {
                 match &**header {
                     SyntaxNode::Unclassified(token) => {
-                        // loop
                         match token.get_inner().as_str() {
                             "loop" => {
                                 let ssa = self.compile_branch_ssa(body, available_functions)?;
@@ -52,71 +52,43 @@ impl SsaData {
                             },
                             _ => {return node.raise(&format!("Invalid keyword `{}`", token.get_inner()));}
                         }
-
                     },
+                    SyntaxNode::Adjacent(nodes) => {
+                        if let SyntaxNode::Unclassified(token) = &nodes[0] {
+                            if token == "if" {
+                                // If condition
+                                let new_condition = self.process_node(&SyntaxNode::Adjacent(nodes[1..].to_vec()), available_functions)?;
+                                let branch = self.compile_branch_ssa(body, available_functions)?;
+                                self.branches.push(Branch::If(new_condition, branch));
+                                self.if_variable = Some(new_condition);
+                            } else if token == "else" {
+                                match self.if_variable {
+                                    Some(old_condition) => {
+                                        let branch = self.compile_branch_ssa(body, available_functions)?;
+                                        if let SyntaxNode::Unclassified(token) = &nodes[1] && token == "if" {
+                                            // Else if condition
+                                            let new_condition = self.process_node(&SyntaxNode::Adjacent(nodes[2..].to_vec()), available_functions)?;
+                                            let anded = self.push_instruction(Instruction::And(old_condition, new_condition));
+                                            self.branches.push(Branch::If(anded, branch));
+                                            self.if_variable = Some(anded);
+                                        } else {
+                                            // Else condition
+                                            let notted = self.push_instruction(Instruction::Not(old_condition));
+                                            self.branches.push(Branch::If(notted, branch));
+                                            self.if_variable = None;
+                                        }
+                                    },
+                                    None => {return node.raise("Else block appeared without preceding if");}
+                                }
+                            } else {
+                                return node.raise(&format!("Keyword {} is unrecognized", token.get_inner()));
+                            }
+                        } else {
+                            return node.raise("A new block must start with a keyword");
+                        }
+                    }
                     _ => {return node.raise("Invalid syntax 16");}
                 };
-                Location::local(self.instruction_counter-1)
-            },
-            // If statement
-            SyntaxNode::IfChain(nodes) => {
-                let mut if_condition = None;
-                for node in nodes {
-                    match node {
-                        SyntaxNode::Block(predicate, body) => {
-                            match &mut *predicate.clone() {
-                                SyntaxNode::Adjacent(nodes) => {
-                                    if let Some(SyntaxNode::Unclassified(t)) = nodes.first() {
-                                        if t == "else" {
-                                            if nodes.len() != 3 { return node.raise("If else statements must contain exactly one conditon"); }
-                                            if let SyntaxNode::Unclassified(t) = &nodes[1] {
-                                                if t != "if" { return node.raise("Expected if"); }
-                                            } else {return node.raise("Expected if");}
-                                            
-                                            // Process the if else condition
-                                            match if_condition {
-                                                Some(old_condition) => {
-                                                    let new_condition = self.process_node(&nodes[2], available_functions)?;
-                                                    let anded = self.push_instruction(Instruction::And(new_condition, old_condition));
-                                                    let ssa = self.compile_branch_ssa(body, available_functions)?;
-                                                    self.branches.push(Branch::If(anded, ssa));
-                                                    if_condition = Some(anded);
-                                                },
-                                                None => { return node.raise("If else statements must follow if"); }
-                                            }
-                                        } else if t == "if" {
-                                            if nodes.len() != 2 { return node.raise("If statements must contain exactly one condition"); }
-                                            // Process the if
-                                            let new_condition = self.process_node(&nodes[1], available_functions)?;
-                                            let ssa = self.compile_branch_ssa(body, available_functions)?;
-                                            self.branches.push(Branch::If(new_condition, ssa));
-                                            if_condition = Some(new_condition);
-
-                                        } else {
-                                            return node.raise("If or else expected");
-                                        }
-                                    }
-                                }
-                                SyntaxNode::Unclassified(t) => {
-                                    if t != "else" {
-                                        return node.raise("Else expected");
-                                    }
-                                    // Process the else
-                                    match if_condition {
-                                        Some(old_condition) => {
-                                            let notted = self.push_instruction(Instruction::Not(old_condition));
-                                            let ssa = self.compile_branch_ssa(body, available_functions)?;
-                                            self.branches.push(Branch::If(notted, ssa))
-                                        },
-                                        None => return node.raise("Else statements must follow if"),
-                                    }
-                                }
-                                _ => unreachable!()
-                            };
-                        },
-                        _ => unreachable!()
-                    }
-                }
                 Location::local(self.instruction_counter-1)
             },
             // Keyword phrase, function call, or just a bunch of commands
@@ -316,26 +288,8 @@ impl SsaData {
         })
     }
 
-    fn push_instruction(&mut self, instruction: Instruction) -> Location {
-        let typ = match &instruction {
-            Instruction::Theta(_, v) => match v {
-                ThetaIdentifier::Declared(_, global_old, _) => self.types[global_old],
-                ThetaIdentifier::Action => VariableType::Null,
-            },
-            _ => instruction.typ(),
-        };
-        self.push_instruction_typ(instruction, typ)
-    }
-
-    fn push_instruction_typ(&mut self, instruction: Instruction, typ: VariableType) -> Location {
-        self.instructions.insert(self.instruction_counter, instruction);
-        self.types.insert(Location::local(self.instruction_counter), typ);
-        self.instruction_counter += 1;
-        Location::local(self.instruction_counter - 1)
-    }
-
     /// Compile an SSA from code in a branch, returning code and the theta variables
-    fn compile_branch_ssa(&mut self, node: &SyntaxNode, available_functions: &FxHashMap<String, Function>) -> Result<Ssa, String> {
+    fn compile_branch_ssa(&mut self, head: &SyntaxNode, available_functions: &FxHashMap<String, Function>) -> Result<Ssa, String> {
         let declared_variables = FxHashMap::from_iter(self.declared_variables.iter().map(|(k, v)| (k.to_owned(), v.graduate())));
         let types = FxHashMap::from_iter(self.types.iter().map(|(k, v)| (k.graduate(), *v)));
         let mut data = Self {
@@ -345,12 +299,13 @@ impl SsaData {
             instruction_counter: 0,
             branches: Vec::new(),
             return_type: self.return_type,
+            if_variable: None,
         };
-        data.process_node(node, available_functions)?;
 
-        let branch_index = self.branches.len();
+        data.process_node(head, available_functions)?;
 
         // Find all the external variables written to and change the theta
+        let branch_index = self.branches.len();
         for (name, loc) in data.declared_variables.iter() {
             if loc.is_local() {
                 if self.declared_variables.contains_key(name) {
@@ -369,6 +324,24 @@ impl SsaData {
         }
     
         Ok(Ssa::Unordered { data })
+    }
+
+    fn push_instruction(&mut self, instruction: Instruction) -> Location {
+        let typ = match &instruction {
+            Instruction::Theta(_, v) => match v {
+                ThetaIdentifier::Declared(_, global_old, _) => self.types[global_old],
+                ThetaIdentifier::Action => VariableType::Null,
+            },
+            _ => instruction.typ(),
+        };
+        self.push_instruction_typ(instruction, typ)
+    }
+
+    fn push_instruction_typ(&mut self, instruction: Instruction, typ: VariableType) -> Location {
+        self.instructions.insert(self.instruction_counter, instruction);
+        self.types.insert(Location::local(self.instruction_counter), typ);
+        self.instruction_counter += 1;
+        Location::local(self.instruction_counter - 1)
     }
 
     pub fn get_used_functions(&self) -> Vec<String> {

@@ -1,4 +1,4 @@
-import fuels;
+#include <fluids>
 
 fn main() {
     fuel_per_newton = 1;

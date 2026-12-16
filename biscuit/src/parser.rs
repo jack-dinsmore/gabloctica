@@ -49,7 +49,6 @@ pub enum SyntaxNode {
     Binop(&'static str, Box<SyntaxNode>, Box<SyntaxNode>),
     Unop(&'static str, Box<SyntaxNode>),
     Block(Box<SyntaxNode>, Box<SyntaxNode>),
-    IfChain(Vec<SyntaxNode>),
 }
 impl SyntaxNode {
     fn reduce(&mut self) -> Result<(), String> {
@@ -72,7 +71,6 @@ impl SyntaxNode {
         self.reduce_binop(&["+", "-"])?;
         self.reduce_number();
         self.reduce_singletons();
-        self.reduce_ifs()?;
         dbg!(self);
         Ok(())
     }
@@ -279,7 +277,7 @@ impl SyntaxNode {
                 n2.reduce_list(symbol)?;
             },
             SyntaxNode::Unclassified(_) | SyntaxNode::Number(_)=> (),
-            SyntaxNode::List(_, nodes) | SyntaxNode::IfChain(nodes) => {
+            SyntaxNode::List(_, nodes) => {
                 for node in nodes {
                     node.reduce_list(symbol)?;
                 }
@@ -379,7 +377,7 @@ impl SyntaxNode {
                 n2.reduce_binop(symbols)?;
             },
             SyntaxNode::Unclassified(_) => (),
-            _ => unreachable!()
+            _ => { return self.raise("Invalid syntax 100"); },
         };
         Ok(())
     }
@@ -450,10 +448,25 @@ impl SyntaxNode {
                         col_no: v.col_no,
                     };
                     *self = SyntaxNode::Number(new_token);
+                } else {
+                    if v == "true" {
+                        *self = SyntaxNode::Number(Token {
+                            s: 1.,
+                            filename: v.filename.clone(),
+                            line_no: v.line_no,
+                            col_no: v.col_no,
+                        });
+                    } else if v == "false" {
+                        *self = SyntaxNode::Number(Token {
+                            s: 0.,
+                            filename: v.filename.clone(),
+                            line_no: v.line_no,
+                            col_no: v.col_no,
+                        });
+                    }
                 }
             },
             SyntaxNode::Number(_) => (),
-            _ => unreachable!(),
         };
     }
 
@@ -482,82 +495,7 @@ impl SyntaxNode {
                 n2.reduce_singletons();
             },
             SyntaxNode::Unclassified(_) | SyntaxNode::Number(_) => (),
-            _ => unimplemented!()
         };
-    }
-
-    fn reduce_ifs(&mut self) -> Result<(), String> {
-        match self {
-            SyntaxNode::Adjacent(nodes) => {
-                let mut start_index = None;
-                let mut i = 0;
-                while i < nodes.len() {
-                    let end_i = match &nodes[i] {
-                        SyntaxNode::Block(predicate, _) => {
-                            match &**predicate {
-                                SyntaxNode::Adjacent(n) => {
-                                    let first = n.first().ok_or(nodes[i].raise_str("You cannot have empty braces"))?;
-                                    match first {
-                                        Unclassified(t) => {
-                                            if t == "if" {
-                                                // It's an if statement
-                                                match start_index {
-                                                    None => { start_index = Some(i); None },
-                                                    Some(i) => Some(i)
-                                                }
-                                            } else if t == "else" {
-                                                // It's an else if statement
-                                                if let None = start_index { return first.raise("`else if` must follow an `if` statement"); }
-                                                None
-                                            } else {
-                                                // It's something else
-                                                Some(i)
-                                            }
-                                        },
-                                        _ => { return first.raise("Code blocks must start with a keyword"); }
-                                    }
-                                },
-                                SyntaxNode::Unclassified(t) => {
-                                    if t == "else" {
-                                        // It's an else statement
-                                        if let None = start_index { return nodes[i].raise("`else` must follow an `if` statement"); }
-                                        Some(i+1) // End on the next guy
-                                    } else {
-                                        // It's something else
-                                        Some(i)
-                                    }
-                                },
-                                _ => { return nodes[i].raise("Invalid syntax"); }
-                            }
-                        },
-                        _ => Some(i)
-                    };
-                    match (end_i, start_index) {
-                        (Some(j), Some(start)) => {
-                            let if_nodes = nodes[start..j].to_vec();
-                            nodes.splice(start..j, [SyntaxNode::IfChain(if_nodes)]);
-                            i = j;
-                            start_index = None;
-                        }
-                        _ => ()
-                    };
-                    i += 1;
-                }
-            },
-            Unclassified(_) => (),
-            SyntaxNode::Number(_) => (),
-            Parenthesis(_, syntax_node) => syntax_node.reduce_ifs()?,
-            SyntaxNode::List(_, _) => (),
-            SyntaxNode::Binop(_, _, _) => (),
-            SyntaxNode::Unop(_, _) => (),
-            SyntaxNode::Block(_, syntax_node1) => syntax_node1.reduce_ifs()?,
-            SyntaxNode::IfChain(nodes) => {
-                for node in nodes {
-                    node.reduce_ifs()?
-                }
-            },
-        }
-        Ok(())
     }
 
     fn internal_raise<T>(&self, message: &str) -> Option<Result<T, String>> {
@@ -565,10 +503,6 @@ impl SyntaxNode {
             Unclassified(token) => Some(token.raise(message)),
             SyntaxNode::Number(token) => Some(token.raise(message)),
             SyntaxNode::Adjacent(syntax_nodes) | SyntaxNode::List(_, syntax_nodes) => match syntax_nodes.first() {
-                Some(n) => n.internal_raise(message),
-                None => None,
-            },
-            SyntaxNode::IfChain(syntax_nodes) => match syntax_nodes.first() {
                 Some(n) => n.internal_raise(message),
                 None => None,
             },
@@ -606,7 +540,6 @@ impl std::fmt::Debug for SyntaxNode {
             Self::Unclassified(arg0) => write!(f, "`{:?}`", arg0),
             Self::Number(arg0) => write!(f, "Number({:?})", arg0),
             Self::Adjacent(arg0) => write!(f, "{:?}", arg0),
-            Self::IfChain(arg0) => write!(f, "{:?}", arg0),
             Self::Parenthesis(op, arg1) => write!(f, "Parens `{}` ({:?})", op, arg1),
             Self::List(op, arg1) => write!(f, "List `{}` ({:?})", op, arg1),
             Self::Binop(op, arg1, arg2) => write!(f, "Binop `{}` ({:?}, {:?})", op, arg1, arg2),
@@ -701,9 +634,10 @@ fn get_stream(text: &str, filename: &str) -> Result<Vec<Token<String>>, String> 
 
 /// Reduce the pragmas in each file
 fn reduce_pragmas(tokens: &mut Vec<Token<String>>) -> Result<(), String> {
-    for i in 0..tokens.len() {
-        if &tokens[i] != "#" {continue;}
-        if i != 0 && &tokens[i-1] != "\n" {continue;}
+    let mut i = 0;
+    while i < tokens.len() {
+        if &tokens[i] != "#" {i += 1; continue;}
+        if i != 0 && &tokens[i-1] != "\n" {i += 1; continue;}
         // It's a pragma
         let command: &str = &tokens[i+1].s;
         match command {
@@ -718,6 +652,7 @@ fn reduce_pragmas(tokens: &mut Vec<Token<String>>) -> Result<(), String> {
 
                         match &lib_name as &str {
                             "math" => load_str(include_str!("../../assets/lib/math.bisc"), "assets/lib/math.bisc"),
+                            "fluids" => load_str(include_str!("../../assets/lib/fluids.bisc"), "assets/lib/fluids.bisc"),
                             _ => tokens[i].raise(&format!("Could not find library {}", lib_name)),
                         }
                     },
@@ -726,6 +661,7 @@ fn reduce_pragmas(tokens: &mut Vec<Token<String>>) -> Result<(), String> {
                         let mut end_index = i+3;
                         while &tokens[end_index] != "\"" { end_index += 1; }
                         let lib_name: String = tokens[i+3..end_index].iter().map(|t| &t.s as &str).collect();
+                        let lib_name = format!("{}.bisc", lib_name);
 
                         // Load the file
                         let mut file = File::open(&lib_name).map_err(|_| format!("Could not find file {}", lib_name))?;
@@ -744,6 +680,7 @@ fn reduce_pragmas(tokens: &mut Vec<Token<String>>) -> Result<(), String> {
             },
             _ => return tokens[i].raise("Invalid pragma"),
         };
+        i += 1;
     }
     Ok(())
 }

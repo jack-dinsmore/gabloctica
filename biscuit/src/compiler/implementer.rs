@@ -210,8 +210,6 @@ impl<'a> Bytecode<'a> {
                 self.running_stack.push(Location::local(op));
             },
             Instruction::Call(func, arg) => {
-                self.bytecode.push(Command::Nop as u8);
-                dbg!(&self.running_stack);
                 self.set_state(&[*arg]);
                 self.bytecode.push(Command::Call as u8);
                 self.bytecode.push(*func);
@@ -365,18 +363,6 @@ impl<'a> Bytecode<'a> {
         bytecode
     }
 
-    /// Add code to set final state to the desired value
-    fn roll_scope_names(&mut self, variable_names: &[String]) {
-        let mut final_state = Vec::new();
-        for name in variable_names {
-            match self.ssa.declared_variables.get(name) {
-                Some(loc) => final_state.push(*loc),
-                None => unreachable!()
-            }
-        };
-        self.roll_state(&final_state);
-    }
-
     /// Insert the branch into the bytecode
     fn embed_branch(&mut self, bytecode: &mut Bytecode) {
         let offset = self.bytecode.len();
@@ -449,42 +435,6 @@ impl<'a> Bytecode<'a> {
             crate::bytecode::VariableType::List => self.bytecode.push(Command::Drop as u8),
         };
         self.running_stack.pop().unwrap()
-    }
-
-    fn roll_state(&mut self, target: &[Location]) {
-        // Roll until the target is matched, building up from the back
-        for (n_chars, var) in target.iter().enumerate().rev() {
-            let stack_start = self.running_stack.len()-n_chars;
-            let pos = self.running_stack[stack_start..].iter().position(|v| v==var).unwrap();
-            let dist_from_n = self.running_stack.len() - pos - 1;
-            let shift = (dist_from_n + 1) % n_chars;
-            self.roll(n_chars, shift);
-            dbg!(self.running_stack.last().unwrap());
-            dbg!(var);
-        }
-    }
-
-    /// Gets the variable names of all the thetas 
-    fn get_theta_names(&self) -> Vec<String> {
-        let mut names = Vec::new();
-        for var in &self.running_stack {
-            let theta_var = if var.is_local() {
-                Some(*var)
-            } else {
-                None
-            };
-
-            if let Some(var) = theta_var {
-                // The variable is a theta. What is its name?
-                for (name, loc) in &self.ssa.declared_variables {
-                    if *loc == var {
-                        names.push(name.to_owned());
-                        break; 
-                    }
-                }
-            }
-        }
-        names
     }
 
     /// Get the list of new and old locations in the global scope, in the order of the local scope
