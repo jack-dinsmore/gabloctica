@@ -5,7 +5,7 @@ use rustc_hash::FxHashMap;
 use crate::{bytecode::VariableType, compiler::{Function, ssa::{Instruction, Location, ThetaIdentifier, ssa_data::SsaData}}, parser::SyntaxNode};
 
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub(crate) enum Ssa {
     Unordered { data: SsaData, },
     Ordered { data: SsaData, instruction_order: Vec<u32>, last_used: FxHashMap<u32, u32> }
@@ -146,5 +146,14 @@ impl<'a> Iterator for InstructionIterator<'a> {
             Some(i) => Some((*i, &self.instructions[i])),
             None => None
         }
+    }
+}
+impl std::fmt::Debug for Ssa {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Ssa::Unordered { data } => write!(f, "{:?}", data),
+            Ssa::Ordered { data, .. } => write!(f, "{:?}", data),
+        }
+        
     }
 }

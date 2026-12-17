@@ -36,6 +36,7 @@ impl SsaData {
 
         data.process_node(head, available_functions)?;
         data.finish()?;
+        dbg!(data.branches.len());
         Ok(data)
     }
 
@@ -69,11 +70,13 @@ impl SsaData {
                                             // Else if condition
                                             let new_condition = self.process_node(&SyntaxNode::Adjacent(nodes[2..].to_vec()), available_functions)?;
                                             let anded = self.push_instruction(Instruction::And(old_condition, new_condition));
+                                            dbg!();
                                             self.branches.push(Branch::If(anded, branch));
                                             self.if_variable = Some(anded);
                                         } else {
                                             // Else condition
                                             let notted = self.push_instruction(Instruction::Not(old_condition));
+                                            dbg!();
                                             self.branches.push(Branch::If(notted, branch));
                                             self.if_variable = None;
                                         }
@@ -304,7 +307,7 @@ impl SsaData {
 
         data.process_node(head, available_functions)?;
 
-        // Find all the external variables written to and change the theta
+        // Find all the external variables written to and insert theta to account for that
         let branch_index = self.branches.len();
         for (name, loc) in data.declared_variables.iter() {
             if loc.is_local() {
@@ -389,20 +392,14 @@ impl std::fmt::Debug for SsaData {
             writeln!(f, "|    {:04} {:?}", index, self.instructions[index])?;
         }
         for (branch_index, branch) in self.branches.iter().enumerate() {
-            writeln!(f, "BRANCH {}", branch_index)?;
             match branch {
                 Branch::If(variable, ssa) => {
-                    writeln!(f, "IF {}", variable)?;
-                    let indices = SortedSet::from_unsorted(ssa.instructions.keys().collect());
-                    for index in indices {
-                        writeln!(f, "|    {:04} {:?}", index, ssa.instructions[index])?;
-                    }
+                    writeln!(f, "BRANCH {}: IF {}", branch_index, variable)?;
+                    write!(f, "{:?}", ssa)?;
                 },
                 Branch::Loop(ssa) => {
-                    let indices = SortedSet::from_unsorted(ssa.instructions.keys().collect());
-                    for index in indices {
-                        writeln!(f, "|    {:04} {:?}", index, ssa.instructions[index])?;
-                    }
+                    writeln!(f, "BRANCH {}: LOOP", branch_index)?;
+                    write!(f, "{:?}", ssa)?;
                 },
             }
         }

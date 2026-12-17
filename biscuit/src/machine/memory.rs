@@ -73,4 +73,9 @@ impl Memory {
             None => None,
         }
     }
+    
+    pub fn reset(&mut self) {
+        self.vector_map.clear();
+        self.next_address = 0;
+    }
 }

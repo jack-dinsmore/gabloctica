@@ -24,6 +24,7 @@ pub enum MachineError {
     Ip,
     Func,
     OpCode,
+    Narg,
 }
 
 #[derive(Clone)]
@@ -290,7 +291,14 @@ impl Machine {
     }
     
     pub fn reset(&mut self) {
-        self.stack.clear();
+        self.memory.reset();
+        self.stack = vec![
+            self.memory.allocate() as f64 // Empty argument list
+        ];
         self.ip = 0;
+    }
+    
+    pub fn as_address(&self, args: f64) -> Result<&[f64], MachineError> {
+        self.memory.access(args.round() as u32).ok_or(MachineError::Memory)
     }
 }

@@ -180,45 +180,40 @@ impl CommandBlock {
         }
     }
 
-    fn report_error(&mut self, message: &str) {
-        println!("{} (type {})", message, self.id);
-        self.machine.reset();
+    fn update(&mut self, delta_t: f64, body: &mut RigidBody) {
+        if let Err(e) = self.run_machine(delta_t, body) {
+            match e {
+                MachineError::Stack => println!("Segmentation fault in block (type {})", self.id),
+                MachineError::Memory => println!("Memory overflow in block (type {})", self.id),
+                MachineError::Ip => println!("Program overflow in block (type {})", self.id),
+                MachineError::Func => println!("Invalid function call in block (type {})", self.id),
+                MachineError::OpCode => println!("Invalid opcode in block (type {})", self.id),
+                MachineError::Narg => println!("Invalid opcode in block (type {})", self.id),
+            };
+            self.machine.reset();
+        }
     }
 
-    fn update(&mut self, delta_t: f64, body: &mut RigidBody) {
-        match self.machine.run_to_call() {
-            Err(e) => {
-                match e {
-                    MachineError::Stack => return self.report_error("Segmentation fault in block"),
-                    MachineError::Memory => return self.report_error("Memory overflow"),
-                    MachineError::Ip => return self.report_error("Program overflow in block (type {})"),
-                    MachineError::Func => return self.report_error("Invalid function call in block (type {})"),
-                    MachineError::OpCode => return self.report_error("Invalid opcode in block (type {})"),
-                };
-            },
-            Ok(Some(FunctionCall {func, args, return_val})) => match func {
+    fn run_machine(&mut self, delta_t: f64, body: &mut RigidBody) -> Result<(), MachineError> {
+        match self.machine.run_to_call()? {
+            Some(FunctionCall {func, args, return_val}) => match func {
                 biscuit::GlobalFunction::Dbg => { dbg!(&args); },
                 biscuit::GlobalFunction::Tick => {  },
                 biscuit::GlobalFunction::Interrupt => { dbg!(&args); },
                 biscuit::GlobalFunction::AddForce => {
-                    let force = if args.len() == 3 {
-                        Vector3::new(args[0], args[1], args[2])}
-                    else {
-                        return self.report_error("Improper number of arguments");
-                    };
-                    body.add_force(force);
+                    if args.len() != 1 { return Err(MachineError::Narg); }
+                    let force = self.machine.as_address(args[0])?;
+                    body.add_force(Vector3::new(force[0], force[1], force[2]));
                 },
                 biscuit::GlobalFunction::RequestResource => { 
-                    let (resource, amount) = if args.len() == 2 {
-                        (args[0], args[1])
-                    } else {
-                        return self.report_error("Improper number of arguments");
-                    };
+                    if args.len() != 2 { return Err(MachineError::Narg); }
+                    let (resource, amount) = (args[0], args[1]);
                     *return_val.as_float() = amount;
-                },
-            }
-            Ok(None) => ()
-        }
+                }
+            },
+            None => ()
+        };
+        Ok(())
     }
 }
 

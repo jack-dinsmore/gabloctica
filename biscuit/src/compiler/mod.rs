@@ -181,7 +181,6 @@ fn compile_tree(tree: &SyntaxNode) -> Result<Vec<u8>, String> {
         names.push(name.to_owned());
         compiled_functions.push(Bytecode::new(ssa));
     }
-
     // Get all the function locations
     let mut locations = FxHashMap::default();
     let mut net_loc = 0;
