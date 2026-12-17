@@ -232,6 +232,7 @@ impl<'a> Bytecode<'a> {
                 self.set_state(&[*args]);
                 // Jump to code
                 self.bytecode.push(Command::Jmp as u8);
+            dbg!();
                 self.labels.push((self.bytecode.len(), Label::Function(name.to_owned())));
                 self.bytecode.extend(0u64.to_le_bytes());
                 // Simulate the fact that the function call pops the state, and bring the return value into memory
@@ -278,11 +279,12 @@ impl<'a> Bytecode<'a> {
                     },
                     Branch::Loop(ssa) => {
                         // Embed the branch code, with branching logic
-                        let start = self.bytecode.len() as u64;
+                        let start = self.bytecode.len();
                         let mut code = self.compile_branch(&ssa);
                         self.embed_branch(&mut code);
                         self.bytecode.push(Command::Jmp as u8);
-                        self.bytecode.extend(start.to_le_bytes());
+                        self.labels.push((self.bytecode.len(), Label::Local(start)));
+                        self.bytecode.extend(0u64.to_le_bytes());
                     },
                 }
                 self.written_branches.push(*branch);
@@ -372,7 +374,11 @@ impl<'a> Bytecode<'a> {
         let offset = self.bytecode.len();
         self.bytecode.append(&mut bytecode.bytecode);
         for (call_pos, label) in &bytecode.labels {
-            self.labels.push((call_pos + offset, label.clone()));
+            let new_label = match label.clone() {
+                Label::Local(l) => Label::Local(l+offset),
+                Label::Function(n) => Label::Function(n),
+            };
+            self.labels.push((call_pos + offset, new_label));
         }
     }
 

@@ -113,7 +113,7 @@ impl SyntaxNode {
                     if let Unclassified(t) = &nodes[i] {
                         if t.s == "\n" {
                             nodes.remove(i);
-                            i -= 1;
+                            continue;
                         }
                     }
                     i += 1;

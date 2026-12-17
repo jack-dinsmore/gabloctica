@@ -1,4 +1,4 @@
-use biscuit::{Instructions, Machine, MachineOutput};
+use biscuit::{Instructions, Machine, FunctionCall};
 use ratatui::{
     Frame, crossterm::event::KeyCode, layout::{Constraint, Direction, Layout, Rect}, style::{Color, Style}, widgets::{Block, Borders, Paragraph},
 };
@@ -60,11 +60,11 @@ impl App {
             KeyCode::Char(' ') => {
                 let copy = self.machine.clone();
                 let result = match self.machine.run_to_call() {
-                    Ok(MachineOutput::Call{func, args}) => {
+                    Ok(Some(FunctionCall{func, args, return_val})) => {
                         self.output_text = format!("{}{} {:?}\n", self.output_text, func, args);
                         Ok(())
                     },
-                    Ok(MachineOutput::None) => Ok(()),
+                    Ok(None) => Ok(()),
                     Err(e) => Err(e),
                 };
                 if let Err(e) = result {
