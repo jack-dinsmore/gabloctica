@@ -560,6 +560,7 @@ pub fn load_file(filename: &str) -> Result<Vec<Token<String>>, String> {
 /// Load string, handling import statements
 pub fn load_str(text: &str, filename: &str) -> Result<Vec<Token<String>>, String> {
     let mut stream = get_stream(&text, filename)?;
+    assemble_full_text(&mut stream)?;
     reduce_pragmas(&mut stream)?;
     Ok(stream)
 }
@@ -632,6 +633,59 @@ fn get_stream(text: &str, filename: &str) -> Result<Vec<Token<String>>, String> 
     Ok(tokens)
 }
 
+fn assemble_full_text(tokens: &mut Vec<Token<String>>) -> Result<(), String> {
+    let mut i = 0;
+    while i < tokens.len() {
+        if &tokens[i] != "#" {i += 1; continue;}
+        if i != 0 && &tokens[i-1] != "\n" {i += 1; continue;}
+        // It's a pragma
+        if tokens[i+1].s == "include" {
+            let open_bracket: &str = &tokens[i+2].s;
+            let mut new_stream = match open_bracket {
+                "<" => {
+                    // Library import
+                    let mut end_index = i+3;
+                    while &tokens[end_index] != ">" { end_index += 1; }
+                    let lib_name: String = tokens[i+3..end_index].iter().map(|t| &t.s as &str).collect();
+
+                    let (text, filename) = match &lib_name as &str {
+                        "math" => (include_str!("../../assets/lib/math.bisc"), "assets/lib/math.bisc"),
+                        "fluids" => (include_str!("../../assets/lib/fluids.bisc"), "assets/lib/fluids.bisc"),
+                        _ => {return tokens[i].raise(&format!("Could not find library {}", lib_name));},
+                    };
+
+                    get_stream(text, filename)?
+                },
+                "\"" => {
+                    // File import
+                    let mut end_index = i+3;
+                    while &tokens[end_index] != "\"" { end_index += 1; }
+                    let lib_name: String = tokens[i+3..end_index].iter().map(|t| &t.s as &str).collect();
+                    let lib_name = format!("{}.bisc", lib_name);
+
+                    // Load the file
+                    let mut file = File::open(&lib_name).map_err(|_| format!("Could not find file {}", lib_name))?;
+                    let mut text = "".to_owned();
+                    file.read_to_string(&mut text).map_err(|_| format!("Could not read file {}", lib_name))?;
+
+                    get_stream(&text, &lib_name)?
+                },
+                _ => return tokens[i+2].raise("Invalid symbol in an import pragma")
+            };
+                    
+            assemble_full_text(&mut new_stream)?;
+
+            let mut end_index = i;
+            while &tokens[end_index] != "\n" { end_index += 1; }
+
+            // Insert the stream
+            tokens.splice(i..end_index, new_stream);
+        };
+        i += 1;
+    }
+    Ok(())
+}
+
 /// Reduce the pragmas in each file
 fn reduce_pragmas(tokens: &mut Vec<Token<String>>) -> Result<(), String> {
     let mut i = 0;
@@ -639,8 +693,7 @@ fn reduce_pragmas(tokens: &mut Vec<Token<String>>) -> Result<(), String> {
         if &tokens[i] != "#" {i += 1; continue;}
         if i != 0 && &tokens[i-1] != "\n" {i += 1; continue;}
         // It's a pragma
-        let command: &str = &tokens[i+1].s;
-        match command {
+        match tokens[i+1].s.as_str() {
             "include" => {
                 let open_bracket: &str = &tokens[i+2].s;
                 let new_stream = match open_bracket {
@@ -678,6 +731,23 @@ fn reduce_pragmas(tokens: &mut Vec<Token<String>>) -> Result<(), String> {
                 // Insert the stream
                 tokens.splice(i..end_index, new_stream);
             },
+            "define" => {
+                let replace = tokens[i+2].s.clone();
+                let mut end_index = i+3;
+                while end_index < tokens.len() && &tokens[end_index] != "\n" { end_index += 1; }
+                let replace_with = tokens.drain(i+3..end_index).collect::<Vec<_>>();
+                tokens.drain(i..i+3);
+
+                // Perform the replacement
+                let mut j = i;
+                while j < tokens.len() {
+                    if tokens[j].s == replace {
+                        tokens.splice(j..j+1, replace_with.clone());
+                        j += replace_with.len() - 1;
+                    }
+                    j += 1;
+                };
+            }
             _ => return tokens[i].raise("Invalid pragma"),
         };
         i += 1;

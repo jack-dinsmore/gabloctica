@@ -1,0 +1,4 @@
+{
+  "scopeName": "source.bisc",
+  "patterns": [{ "include": "source.c" }]
+}

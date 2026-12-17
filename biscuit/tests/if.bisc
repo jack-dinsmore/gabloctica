@@ -1,9 +1,11 @@
 fn main() {
-    a = 10;
-    b = a + 20;
-    dbg(b);
-    if b == 30 {
-        dbg(40);
+    loop {
+        a = 10;
+        b = a + 20;
+        dbg(b);
+        if b == 30 {
+            dbg(40);
+        }
+        tick();
     }
-    tick();
 }

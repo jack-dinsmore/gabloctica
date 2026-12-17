@@ -1,0 +1,14 @@
+{
+  "name": "biscuit",
+  "publisher": "jtd",
+  "version": "0.0.1",
+  "engines": { "vscode": "^1.80.0" },
+  "contributes": {
+    "languages": [
+      { "id": "biscuit", "aliases": ["BISCUIT"], "extensions": [".bisc"] }
+    ],
+    "grammars": [
+      { "language": "biscuit", "scopeName": "source.bisc", "path": "./biscuit.tmLanguage.json" }
+    ]
+  }
+}

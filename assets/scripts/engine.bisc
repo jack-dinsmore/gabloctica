@@ -1,11 +1,11 @@
 #include <fluids>
 
 fn main() {
-    fuel_per_newton = 1;
+    fuel_per_newton_per_second = 1;
     dt = 0.0625;
     thrust = 1000.;
     loop {
-        if request_fluid(GAS * fuel_per_newton) {
+        if request_resource(GAS, thrust*fuel_per_newton_per_second*dt) {
             add_force([0, 0, thrust]);
         }
     }

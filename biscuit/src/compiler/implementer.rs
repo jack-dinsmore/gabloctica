@@ -6,7 +6,7 @@
 use rustc_hash::FxHashMap;
 use sorted_vec::SortedSet;
 
-use crate::{Command, compiler::ssa::{Branch, Location, ThetaIdentifier}};
+use crate::{Command, GlobalFunction, bytecode::VariableType, compiler::ssa::{Branch, Location, ThetaIdentifier}};
 
 use super::ssa::{Ssa, Instruction};
 
@@ -214,6 +214,10 @@ impl<'a> Bytecode<'a> {
                 self.bytecode.push(Command::Call as u8);
                 self.bytecode.push(*func);
                 self.running_stack.pop();
+                match GlobalFunction::try_from(*func).unwrap().return_type() {
+                    VariableType::Null => (),
+                    _ => self.running_stack.push(Location::local(op)),
+                }
             },
             Instruction::LocalCall(name, args) => {
                 // Push the IP

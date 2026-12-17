@@ -25,7 +25,7 @@ pub enum Instruction {
 
     Load(Location, Location), // Get index B f vector A
     Store(Location, Location, Location), // Store C in index B of vector A 
-    StoreBack(Location, Location), // Store C in back of vector A 
+    StoreBack(Location, Location), // Store B in back of vector A 
     
     LessThan(Location, Location),
     GreaterThan(Location, Location),

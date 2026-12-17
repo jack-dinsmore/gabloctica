@@ -3,6 +3,23 @@ use num_enum::TryFromPrimitive;
 use rustc_hash::FxHashMap;
 use strum::IntoEnumIterator;
 
+fn from_camel_case(s: &str) -> String {
+    let mut out = "".to_owned();
+    for (i, c) in s.chars().enumerate() {
+        if i == 0 {
+            out = c.to_lowercase().to_string();
+        } else if c.is_uppercase() {
+            out = format!("{}_{}", out, c.to_lowercase());
+        } else {
+            out = format!("{}{}", out, c);
+        }
+    }
+    out
+}
+fn to_camel_case(s: &str) -> String {
+    s.split("_").map(|word| format!("{}{}", word.chars().nth(0).unwrap().to_uppercase(), &word[1..])).collect()
+}
+
 lazy_static! {
     static ref COMMAND_MAP : FxHashMap<String, Command> = {
         let mut map = FxHashMap::default();
@@ -15,15 +32,15 @@ lazy_static! {
     static ref FUNCTION_MAP : FxHashMap<String, GlobalFunction> = {
         let mut map = FxHashMap::default();
         for v in GlobalFunction::iter() {
-            map.insert(v.to_string().to_lowercase(), v);
-            map.insert(v.to_string().to_uppercase(), v);
+            map.insert(from_camel_case(&v.to_string()), v);
+            map.insert(to_camel_case(&v.to_string()), v);
         }
         map
     };
     pub static ref FUNCTION_MAP_LOWER : FxHashMap<String, GlobalFunction> = {
         let mut map = FxHashMap::default();
         for v in GlobalFunction::iter() {
-            map.insert(v.to_string().to_lowercase(), v);
+            map.insert(from_camel_case(&v.to_string()), v);
         }
         map
     };
@@ -85,7 +102,9 @@ pub enum Command {
 pub enum GlobalFunction {
     Dbg,
     Tick,
+    AddForce,
     Interrupt,
+    RequestResource,
 }
 
 impl Command {
@@ -130,7 +149,9 @@ impl GlobalFunction {
         match self {
             GlobalFunction::Dbg => VariableType::Null,
             GlobalFunction::Tick => VariableType::Null,
+            GlobalFunction::AddForce => VariableType::Null,
             GlobalFunction::Interrupt => VariableType::Null,
+            GlobalFunction::RequestResource => VariableType::Float,
         }
     }
 }
