@@ -5,6 +5,7 @@ pub mod bytecode;
 mod assembler;
 mod disassembler;
 pub mod machine;
+mod util;
 
 use std::{fs::File, io::Read};
 

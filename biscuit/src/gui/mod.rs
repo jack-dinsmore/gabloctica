@@ -11,6 +11,8 @@ pub struct App {
     ip_map: FxHashMap<usize, usize>,
     err_state: bool,
     output_text: String,
+    input_text: String,
+    input_float: Option<*mut f64>,
 }
 
 impl App {
@@ -36,6 +38,8 @@ impl App {
             ip_map,
             err_state: false,
             output_text: "".to_owned(),
+            input_text: "".to_owned(),
+            input_float: None,
         }
     }
 }
@@ -47,33 +51,77 @@ impl App {
             .direction(Direction::Horizontal)
             .constraints([Constraint::Percentage(50), Constraint::Percentage(25), Constraint::Percentage(25)])
             .split(f.area());
-
+    
         self.render_left(f, panels[0]);
         self.render_center(f, panels[1]);
         self.render_right(f, panels[2]);
+        self.render_input(f);
+    }
+
+    pub fn render_input(&self, frame: &mut Frame) {
+        if self.input_float.is_some() {
+            let input_area = frame.area().centered(
+                Constraint::Percentage(30),
+                Constraint::Length(3),
+            );
+            let input = Block::default().borders(Borders::ALL).title("CODE2");
+            let para = Paragraph::new(format!("{}█", self.input_text));
+            frame.render_widget(para, input.inner(input_area));
+    
+            frame.render_widget(input, input_area);
+        }
     }
 
     /// Called on every arrow press. Fill this in yourself.
     pub fn on_key(&mut self, key_code: KeyCode) {
         if self.err_state {return;}
-        match key_code {
-            KeyCode::Char(' ') => {
-                let copy = self.machine.clone();
-                let result = match self.machine.run_to_call() {
-                    Ok(Some(FunctionCall{func, args, return_val})) => {
-                        self.output_text = format!("{}{} {:?}\n", self.output_text, func, args);
-                        Ok(())
-                    },
-                    Ok(None) => Ok(()),
-                    Err(e) => Err(e),
-                };
-                if let Err(e) = result {
-                    self.machine = copy;
-                    self.output_text = format!("{}{:?} Error", self.output_text, e);
-                    self.err_state = true;
-                };
+
+        match self.input_float {
+            None => match key_code {
+                KeyCode::Char(' ') => {
+                    let copy = self.machine.clone();
+                    let result = match self.machine.run_to_call() {
+                        Ok(Some(FunctionCall{func, args, return_val})) => {
+                            self.output_text = format!("{}{} {:?}\n", self.output_text, func, args);
+                            match return_val {
+                                biscuit::FunctionReturn::None => (),
+                                biscuit::FunctionReturn::List(_) => unimplemented!(),
+                                biscuit::FunctionReturn::Float(f) => {
+                                    self.input_float = Some(f as *mut f64);
+                                },
+                            }
+                            Ok(())
+                        },
+                        Ok(None) => Ok(()),
+                        Err(e) => Err(e),
+                    };
+                    if let Err(e) = result {
+                        self.machine = copy;
+                        self.output_text = format!("{}{:?} Error", self.output_text, e);
+                        self.err_state = true;
+                    };
+                },
+                _ => ()
             },
-            _ => ()
+            Some(f) => match key_code {
+                KeyCode::Enter => match self.input_text.parse::<f64>() {
+                    Ok(input) => {
+                        unsafe { *f = input; }
+                        self.input_float = None;
+                    },
+                    Err(_) => (),
+                },
+                KeyCode::Char(c) => {
+                    if c == ' ' {return;}
+                    self.input_text = format!("{}{}", self.input_text, c);
+                },
+                KeyCode::Backspace => {
+                    if !self.input_text.is_empty() {
+                        self.input_text = format!("{}", &self.input_text[..self.input_text.len()-1]);
+                    }
+                }
+                _ => ()
+            }
         };
     }
 

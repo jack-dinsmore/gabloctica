@@ -59,7 +59,7 @@ pub fn disassemble_bytes(s: &[u8], _filename: &str) -> Result<String, String> {
             },
             Command::Call => {
                 let function = GlobalFunction::try_from(*iter.next().ok_or("Corrupted file")?.1).unwrap();
-                command_str = format!("{} {}", command_str, function.to_string().to_uppercase());
+                command_str = format!("{} {}", command_str, crate::util::from_camel_case(&function.to_string()).to_uppercase());
             },
             _ => ()
         };
