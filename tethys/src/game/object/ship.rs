@@ -52,6 +52,7 @@ impl Ship {
             physical_chunk.update_collider(*chunk_pos, &mut self.object.body, properties);
             self.object.graphical_chunks.insert(*chunk_pos, GraphicalChunk::from_physical(graphics, *chunk_pos, physical_chunk, properties));
         }
+        self.object.load_internals(properties);
         self.object.recalc_rigid_body();
     }
 }

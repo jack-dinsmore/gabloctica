@@ -1,7 +1,7 @@
 mod memory;
 use std::borrow::Cow;
 
-use crate::{Command, bytecode::GlobalFunction, machine::memory::Memory};
+use crate::{Command, bytecode::{GlobalFunction, VariableType}, machine::memory::Memory};
 
 #[derive(Clone)]
 pub struct Instructions {
@@ -26,11 +26,6 @@ pub enum MachineError {
     OpCode,
 }
 
-pub enum MachineOutput<'a> {
-    None,
-    Call { func: GlobalFunction, args: &'a [f64]},
-}
-
 #[derive(Clone)]
 pub struct Machine {
     pub stack: Vec<f64>,
@@ -38,6 +33,33 @@ pub struct Machine {
     pub ip: usize,
     instructions: Instructions,
     max_lines_per_tick: usize
+}
+
+#[derive(Debug)]
+pub enum FunctionReturn<'a> {
+    List(&'a mut Vec<f64>),
+    Float(&'a mut f64),
+    None
+}
+impl<'a> FunctionReturn<'a> {
+    pub fn as_float(self) -> &'a mut f64 {
+        match self {
+            Self::Float(f) => f,
+            _ => unreachable!()
+        }
+    }
+    pub fn as_vec(self) -> &'a mut Vec<f64> {
+        match self {
+            Self::List(v) => v,
+            _ => unreachable!()
+        }
+    }
+}
+#[derive(Debug)]
+pub struct FunctionCall<'a> {
+    pub func: GlobalFunction,
+    pub args: Vec<f64>,
+    pub return_val: FunctionReturn<'a>,
 }
 
 impl Machine {
@@ -55,8 +77,8 @@ impl Machine {
         }
     }
 
-    /// Run until a call is encountered, or tick. Run the function call.
-    pub fn run_to_call<'a> (&'a mut self) -> Result<MachineOutput<'a>,MachineError> {
+    /// Run until a call is encountered, or tick. Run the function call, arguments, and return variable
+    pub fn run_to_call<'a> (&'a mut self) -> Result<Option<FunctionCall<'a>>, MachineError>{
         for _ in 0..self.max_lines_per_tick {
             if self.ip > self.instructions.instructions.len() {
                 return Err(MachineError::Ip)
@@ -196,10 +218,23 @@ impl Machine {
                         self.instructions.instructions[self.ip+1],
                     ])).map_err(|_| MachineError::OpCode)?;
                     let arg_index = self.stack.pop().ok_or(MachineError::Stack)?.round() as u32;
-                    let args = self.memory.access(arg_index).ok_or(MachineError::Memory)?;
+                    let args = self.memory.access(arg_index).ok_or(MachineError::Memory)?.to_vec();
                     self.ip += 1;
                     self.ip += 1;
-                    return Ok(MachineOutput::Call{func, args});
+                    let return_val = match func.return_type() {
+                        VariableType::Null => FunctionReturn::None,
+                        VariableType::Float => {
+                            self.stack.push(0.);
+                            let index = self.stack.len()-1;
+                            FunctionReturn::Float(&mut self.stack[index])
+                        },
+                        VariableType::List => {
+                            let address = self.memory.allocate();
+                            self.stack.push(address as f64);
+                            FunctionReturn::List(self.memory.access_mut(address).unwrap())
+                        },
+                    };
+                    return Ok(Some(FunctionCall{func, args, return_val}));
                 },
                 Command::Swp => {
                     let a = self.stack.pop().ok_or(MachineError::Stack)?;
@@ -251,7 +286,7 @@ impl Machine {
             }
             self.ip += 1;
         }
-        Ok(MachineOutput::None)
+        Ok(None)
     }
     
     pub fn reset(&mut self) {

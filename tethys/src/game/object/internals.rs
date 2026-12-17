@@ -1,7 +1,8 @@
 use rustc_hash::FxHashMap;
 use sorted_vec::SortedSet;
-use crate::{game::object::{BlockProperties, blocks::BlockId, chunk::{PhysicalBlock, PhysicalChunk}}, util::CHUNK_SIZE};
-use biscuit::{MachineOutput, Machine, MachineError};
+use cgmath::Vector3;
+use crate::{game::object::{BlockProperties, blocks::BlockId, chunk::{PhysicalBlock, PhysicalChunk}}, physics::RigidBody, util::CHUNK_SIZE};
+use biscuit::{Machine, MachineError, FunctionCall};
 use crate::util::{Tagged, Vendor};
 
 type PhysicalPipe = Tagged<PipeData>;
@@ -42,7 +43,6 @@ impl Internals {
                         if block.is_null() {continue;}
                         if properties[block.id].script.is_none() { continue; }
 
-
                         let circuit = match attached_circuits.get(&block_pos) {
                             Some(index) => match circuit_structs.get(index) {
                                 Some(circuit_struct) => Some(circuit_struct.clone()),
@@ -67,6 +67,7 @@ impl Internals {
                         };
 
                         self.command_blocks.insert(block_pos, CommandBlock::new(block_pos, chunks, properties, circuit, pipe));
+                        dbg!();
                     }
                 }
             }
@@ -78,9 +79,9 @@ impl Internals {
         self.get_network(block_properties, chunks);
     }
 
-    pub fn update(&mut self, delta_t: f64) {
+    pub fn update(&mut self, delta_t: f64, body: &mut RigidBody) {
         for block in self.command_blocks.values_mut() {
-            block.update(delta_t);
+            block.update(delta_t, body);
         }
         for mut circuit in &mut self.circuits.iter() {
             circuit.tick();
@@ -179,24 +180,44 @@ impl CommandBlock {
         }
     }
 
-    fn update(&mut self, delta_t: f64) {
+    fn report_error(&mut self, message: &str) {
+        println!("{} (type {})", message, self.id);
+        self.machine.reset();
+    }
+
+    fn update(&mut self, delta_t: f64, body: &mut RigidBody) {
         match self.machine.run_to_call() {
             Err(e) => {
                 match e {
-                    MachineError::Stack => println!("Segmentation fault in block (type {})", self.id),
-                    MachineError::Memory => println!("Memory overflow"),
-                    MachineError::Ip => println!("Program overflow in block (type {})", self.id),
-                    MachineError::Func => println!("Invalid function call in block (type {})", self.id),
-                    MachineError::OpCode => println!("Invalid opcode in block (type {})", self.id),
+                    MachineError::Stack => return self.report_error("Segmentation fault in block"),
+                    MachineError::Memory => return self.report_error("Memory overflow"),
+                    MachineError::Ip => return self.report_error("Program overflow in block (type {})"),
+                    MachineError::Func => return self.report_error("Invalid function call in block (type {})"),
+                    MachineError::OpCode => return self.report_error("Invalid opcode in block (type {})"),
                 };
-                self.machine.reset();
             },
-            Ok(MachineOutput::Call {func, args}) => match func {
+            Ok(Some(FunctionCall {func, args, return_val})) => match func {
                 biscuit::GlobalFunction::Dbg => { dbg!(&args); },
                 biscuit::GlobalFunction::Tick => {  },
                 biscuit::GlobalFunction::Interrupt => { dbg!(&args); },
+                biscuit::GlobalFunction::AddForce => {
+                    let force = if args.len() == 3 {
+                        Vector3::new(args[0], args[1], args[2])}
+                    else {
+                        return self.report_error("Improper number of arguments");
+                    };
+                    body.add_force(force);
+                },
+                biscuit::GlobalFunction::RequestResource => { 
+                    let (resource, amount) = if args.len() == 2 {
+                        (args[0], args[1])
+                    } else {
+                        return self.report_error("Improper number of arguments");
+                    };
+                    *return_val.as_float() = amount;
+                },
             }
-            Ok(MachineOutput::None) => ()
+            Ok(None) => ()
         }
     }
 }

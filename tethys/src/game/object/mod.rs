@@ -86,7 +86,7 @@ impl Object {
     }
 
     fn update(&mut self, delta_t: f64) {
-        self.internals.update(delta_t);
+        self.internals.update(delta_t, &mut self.body);
     }
     
     /// Insert a block into the cell containg position pos. Pos is in body coordinates.
@@ -163,6 +163,10 @@ impl Object {
 
         // MOI
         self.body.moi = MoI::new_matrix(mass_m2);
+    }
+    
+    fn load_internals(&mut self, properties: &BlockProperties) {
+        self.internals.get_network(properties, &self.physical_chunks);
     }
 }
 
